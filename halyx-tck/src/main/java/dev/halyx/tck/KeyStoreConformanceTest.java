@@ -96,8 +96,16 @@ public abstract class KeyStoreConformanceTest {
 
     protected abstract CloudContext context();
 
-    /** The store configuration under test: its location and provider properties. The kit sets the rest. */
+    /**
+     * The store configuration under test: its location, provider properties, and a prefix if the keys have one (the
+     * real-cloud runs use {@code tck-}); the kit's key names are then under that prefix. The kit sets the rest.
+     */
     protected abstract KeyStoreConfig.Builder config();
+
+    /** The prefix of {@link #config()}: a store the kit makes with a prefix of its own puts it after this one. */
+    private String basePrefix() {
+        return config().build().prefix();
+    }
 
     /** An enabled encryption key. */
     protected abstract String encryptionKey();
@@ -342,7 +350,7 @@ public abstract class KeyStoreConformanceTest {
             common++;
         }
         assumeTrue(common + 1 < own.length(), "the encryption keys' names differ only in their last character");
-        KeyStore prefixed = context().keyStore(config().prefix(own.substring(0, common + 1)).build());
+        KeyStore prefixed = context().keyStore(config().prefix(basePrefix() + own.substring(0, common + 1)).build());
         SealedData mine = store().key(own).encrypt(DATA, AAD);
         SealedData theirs = store().key(other).encrypt(DATA, AAD);
 
@@ -862,7 +870,7 @@ public abstract class KeyStoreConformanceTest {
     void namesArePortableAndPrefixed() {
         String name = encryptionKey();
         String prefix = name.substring(0, (name.length() + 1) / 2);
-        KeyStore prefixed = context().keyStore(config().prefix(prefix).build());
+        KeyStore prefixed = context().keyStore(config().prefix(basePrefix() + prefix).build());
         CryptoKey key = prefixed.key(name.substring(prefix.length()));
 
         assertThat(store().decrypt(key.encrypt(DATA, AAD), AAD)).isEqualTo(DATA);
@@ -878,7 +886,8 @@ public abstract class KeyStoreConformanceTest {
     @Test
     void nativeNamesReachTheSameKey() {
         KeyMetadata metadata = store().key(encryptionKey()).metadata();
-        KeyStore nativeNames = context().keyStore(config().nativeNames(true).build());
+        // With native names the prefix is a plain string prefix, so a native id is used only without one.
+        KeyStore nativeNames = context().keyStore(config().prefix("").nativeNames(true).build());
 
         SealedData sealed = nativeNames.key(metadata.nativeId()).encrypt(DATA, AAD);
 
