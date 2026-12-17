@@ -27,6 +27,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 6.0"
     }
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.4"
+    }
   }
 }
 
@@ -168,8 +172,29 @@ output "runner_ip" {
   value = google_compute_instance.runner.network_interface[0].access_config[0].nat_ip
 }
 
+# Google gives new clusters bootstrap addresses like bootstrap-<id>.<hash>.<region>.managedkafka.s.cloud.goog, and
+# no longer the bootstrap.<cluster>.<region>.managedkafka.<project>.cloud.goog names it documented before; the
+# provider doesn't expose the address, so it is read from the API once the cluster exists.
+data "google_client_config" "kafka" {}
+
+data "http" "kafka_cluster" {
+  url             = "https://managedkafka.googleapis.com/v1/${google_managed_kafka_cluster.streams.id}"
+  request_headers = { Authorization = "Bearer ${data.google_client_config.kafka.access_token}" }
+  lifecycle {
+    postcondition {
+      condition     = self.status_code == 200 && try(jsondecode(self.response_body).bootstrapAddress, "") != ""
+      error_message = "The Managed Kafka API didn't give the cluster's bootstrap address."
+    }
+  }
+}
+
+locals {
+  kafka_bootstrap_address = jsondecode(data.http.kafka_cluster.response_body).bootstrapAddress
+  kafka_bootstrap         = strcontains(local.kafka_bootstrap_address, ":") ? local.kafka_bootstrap_address : "${local.kafka_bootstrap_address}:9092"
+}
+
 output "bootstrap" {
-  value = "bootstrap.${google_managed_kafka_cluster.streams.cluster_id}.${var.region}.managedkafka.${var.project}.cloud.goog:9092"
+  value = local.kafka_bootstrap
 }
 
 output "cluster_name" {

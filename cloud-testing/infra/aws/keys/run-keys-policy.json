@@ -1,0 +1,31 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CreateRunKeys",
+      "Effect": "Allow",
+      "Action": ["kms:CreateKey", "kms:TagResource"],
+      "Resource": "*",
+      "Condition": { "Null": { "aws:RequestTag/halyx-test": "false" } }
+    },
+    {
+      "Sid": "ReadKeys",
+      "Effect": "Allow",
+      "Action": ["kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus", "kms:ListResourceTags"],
+      "Resource": "arn:aws:kms:*:*:key/*"
+    },
+    {
+      "Sid": "ManageRunKeys",
+      "Effect": "Allow",
+      "Action": ["kms:ScheduleKeyDeletion", "kms:CreateAlias", "kms:DeleteAlias", "kms:UpdateAlias"],
+      "Resource": "arn:aws:kms:*:*:key/*",
+      "Condition": { "Null": { "aws:ResourceTag/halyx-test": "false" } }
+    },
+    {
+      "Sid": "RunKeyAliases",
+      "Effect": "Allow",
+      "Action": ["kms:CreateAlias", "kms:DeleteAlias", "kms:UpdateAlias"],
+      "Resource": "arn:aws:kms:*:*:alias/tck-*"
+    }
+  ]
+}

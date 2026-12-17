@@ -264,7 +264,9 @@ public abstract class FunctionConformanceTest {
         // Back before the sleep could have finished, so neither waited for it nor sent again
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(5));
         // A non-idempotent function isn't sent again after it timed out: it may still be running.
-        assertThat(count(invoker, id)).as("runs of the timed-out invocation").isEqualTo(1);
+        // Counted with the default timeout: the function's one instance may still be busy with the sleep, and a
+        // request that waits for it would time out on the 2-second invoker too.
+        assertThat(count(invoker(), id)).as("runs of the timed-out invocation").isEqualTo(1);
     }
 
     @Test

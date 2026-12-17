@@ -779,6 +779,41 @@ encrypted blob store, an encrypted secrets store and a blob store with the regio
 KEY_ROTATION=1 GCP_PROJECT=<project> GCP_IMPERSONATE=<test service account> cloud-testing/scripts/gcp-real-cloud.sh
 ```
 
+### Keys for one run
+
+Without the long-lived keys, a tier 1 run can make its own: `TEMP_KEYS=1` applies
+[`cloud-testing/infra/gcp/run-keys`](https://github.com/halyx-dev/halyx/tree/main/cloud-testing/infra/gcp/run-keys)
+as the test service account, with a state file of the run's own: the same keys, in a global and a regional key ring
+named `halyx-tck-<run id>`, labelled `halyx-test=<run id>`. The key tests run on them, and the key store kit rotates
+them.
+
+- Key rings and keys can never be deleted. The teardown destroys every key version, a day later, the shortest Cloud
+  KMS allows, and leaves the empty key rings and keys behind, which cost nothing. The versions are billed until
+  they're destroyed, so a run costs a few cents. The final check fails if a version of the run's keys is still
+  enabled or disabled.
+- The test service account needs `roles/cloudkms.admin` (key rings, keys, versions, and the service agents' grants on
+  `tck-server-side`) and `roles/cloudkms.cryptoKeyEncrypterDecrypter`, `roles/cloudkms.signerVerifier` and
+  `roles/cloudkms.publicKeyViewer`, on the project. As a project Owner:
+
+  ```bash
+  PROJECT=<project> SA=serviceAccount:<test service account email>
+  for role in admin cryptoKeyEncrypterDecrypter signerVerifier publicKeyViewer; do
+    gcloud projects add-iam-policy-binding "$PROJECT" --member "$SA" --role "roles/cloudkms.$role" --condition None
+  done
+  ```
+- The Cloud KMS API must be enabled, and the Secret Manager and Parameter Manager service agents must exist, before
+  the first run. A project Owner sets them up once:
+
+  ```bash
+  gcloud services enable cloudkms.googleapis.com --project <project>
+  gcloud beta services identity create --service secretmanager.googleapis.com --project <project>
+  gcloud beta services identity create --service parametermanager.googleapis.com --project <project>
+  ```
+
+```bash
+TEMP_KEYS=1 GCP_PROJECT=<project> GCP_IMPERSONATE=<test service account> cloud-testing/scripts/gcp-real-cloud.sh
+```
+
 ## IAM
 
 | Who | Role | Why |

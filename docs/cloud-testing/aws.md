@@ -707,6 +707,29 @@ blob store, an encrypted secrets store and an SSE-KMS blob store. Through views,
 KEY_ROTATION=1 AWS_PROFILE=default AWS_REGION=ap-southeast-2 cloud-testing/scripts/aws-real-cloud.sh
 ```
 
+### Keys for one run
+
+Without the long-lived keys, a tier 1 run can make its own: `TEMP_KEYS=1` applies the same keys stack as the test
+user, with a state file of the run's own and the keys tagged `halyx-test=<run id>`, and runs the key tests on them.
+The aliases are the same `tck-*` names, so the long-lived keys and a run's keys can't be in one region at once; the
+long-lived keys win when both could be used.
+
+- The run waits for its keys: the aliases are retried while IAM catches up with the new keys' tag, and the tests
+  start once the keys answer by alias, which takes up to 5 minutes.
+- The key store kit rotates the run's keys, since they don't outlive it.
+- The teardown deletes the aliases and schedules the keys for deletion, 7 days ahead, the shortest KMS allows. KMS
+  doesn't charge for keys pending deletion, so a run costs a few cents. The final check counts keys pending deletion
+  as gone, and fails if a `tck-` alias is left.
+- On top of `test-user-policy.json`, the test user needs
+  [`cloud-testing/infra/aws/keys/run-keys-policy.json`](https://github.com/halyx-dev/halyx/blob/main/cloud-testing/infra/aws/keys/run-keys-policy.json):
+  creating keys only with a `halyx-test` tag; reading any key's description, policy, rotation status and tags,
+  which Terraform reads; aliases named `tck-*`, on keys tagged `halyx-test` only, so no alias can be pointed at
+  another key and used through the alias permissions; and scheduling those keys' deletion.
+
+```bash
+TEMP_KEYS=1 AWS_PROFILE=default AWS_REGION=ap-southeast-2 cloud-testing/scripts/aws-real-cloud.sh
+```
+
 ## IAM for tier 1
 
 The `halyx_test` user needs the following. Secrets are limited to the `tck-*` names the kits use.
