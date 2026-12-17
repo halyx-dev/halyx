@@ -87,6 +87,9 @@ class CloudKmsKeyStoreDriverTest {
         assertThat(driver.inLocation("gcp-kms:" + RING + "/cryptoKeys/data/cryptoKeyVersions/1")).isFalse();
         assertThat(driver.inLocation("gcp-kms:projects/acme/locations/global/keyRings/other/cryptoKeys/data"))
                 .isFalse();
+        assertThat(driver.inLocation("gcp-kms:" + RING + "/cryptoKeys/data%2F..%2Fother")).isFalse();
+        assertThat(driver.inLocation("gcp-kms:" + RING + "/cryptoKeys/..")).isFalse();
+        assertThat(driver.inLocation("gcp-kms:" + RING + "/cryptoKeys/" + "k".repeat(64))).isFalse();
         assertThat(driver.unwraps(WrapAlgorithm.GCP_KMS)).isTrue();
         assertThat(driver.unwraps(WrapAlgorithm.AWS_KMS)).isFalse();
         assertThatThrownBy(() -> driver(new FakeKms(), false, "orders")).isInstanceOf(IllegalArgumentException.class);

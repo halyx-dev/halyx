@@ -69,7 +69,14 @@ field   wrapped key      the wrapped data key, 1 to 65535 bytes
 
 The **body** is the plaintext split into segments of `segment size` bytes, the last of which may be shorter, or
 empty for an empty plaintext. Each segment is stored as its AES-GCM ciphertext followed by its 16-byte tag, so every
-segment but the last is `segment size + 16` bytes. There is always at least one segment.
+segment but the last is `segment size + 16` bytes. There is always at least one segment, and the number of segments
+follows from the body's length: a final segment of exactly 16 bytes is an empty one.
+
+A plaintext whose length is an exact multiple of the segment size ends with a full final segment. It could also be
+written with one more, empty, final segment after the full ones. Writers MUST NOT write that form, but readers MUST
+accept it, as they find the final segment from the body's length (vector `exact-multiple-empty-final`). Both forms
+need the data key to produce, and neither can be turned into the other without it, since each segment's nonce marks
+whether it is the last.
 
 ## Algorithm 1: AES-256-GCM in segments
 
@@ -129,14 +136,16 @@ A reader MUST perform these steps in order:
    - the key count is 0 or above 16
    - two entries have the same key id
    - an entry's key id has no `:` after a non-empty scheme, or its wrapped key is empty
+   - an entry's key id or key version isn't valid UTF-8
 
    Data that ends inside the header is an integrity error.
 2. **Choose the usable entries.** An entry is usable if the reader implements its scheme and wrap algorithm, and its
    key is one the application configured the reader to use. A reader MUST NOT unwrap with a key just because the
    entry names it and the reader's credentials allow it. Sealed data is untrusted input, and an entry can name any
    key, such as a key in another account whose owner lets the reader decrypt with it. Entries with an unknown scheme
-   or wrap algorithm MUST be skipped, not rejected. With no usable entry, the data can't be opened; that is a format
-   error, not an integrity error.
+   or wrap algorithm MUST be skipped, not rejected. An entry whose key name isn't in its key service's syntax isn't
+   usable either (see [Key ids](#key-ids)). With no usable entry, the data can't be opened; that is a format error,
+   not an integrity error.
 3. **Unwrap the data key** from the first usable entry, as its [wrapping profile](#wrapping-profiles) says. A result
    that isn't 32 bytes is an integrity error.
 4. **Check the key commitment**, as in [Key commitment](#key-commitment).
@@ -180,6 +189,8 @@ A writer:
   under the message's single subkey weakens as the number of blocks grows.
 - MUST write 1 to 16 key entries with distinct key ids, every one wrapping the same data key.
 - MUST mark exactly the final segment as last. An empty plaintext is one final segment with no ciphertext bytes.
+- MUST NOT write an empty final segment after full ones: a plaintext whose length is an exact multiple of the segment
+  size ends with a full final segment.
 - MUST write the commitment for the data key it used.
 
 ## Key ids
@@ -195,6 +206,20 @@ find the key; it isn't secret, but it does reveal the key's name and, on some se
 | `gcp-kms` | the full crypto key name, without a version | `gcp-kms:projects/acme/locations/global/keyRings/orders/cryptoKeys/data` |
 | `vault-transit` | the Transit mount, `/` and the key name; the Vault address is configuration, not part of the id | `vault-transit:transit/orders` |
 | `memory` | an implementation's test keys; not interoperable | `memory:ring/data` |
+
+The header isn't authenticated, so a reader MUST check an entry's key name against its key service's syntax before it
+puts it in a request: an entry with any other name isn't usable ([Reading](#reading), step 2). Some services decode
+and clean request paths. Vault Transit, given the key name `orders%2F..%2Fbilling`, redirects the request to the key
+`billing`, which a reader configured for `orders` keys must never use. A key version that goes into a request is
+checked the same way, and one that fails is treated as a refused unwrap: the reader moves on to the next entry
+(step 4). The syntax for each scheme:
+
+| Scheme | Key name | Key version |
+|---|---|---|
+| `aws-kms` | an ARN: the provider id is sent in a request body, never in a path | empty |
+| `azure-kv` | `[0-9A-Za-z-]{1,127}` | `[0-9A-Za-z-]{1,64}` |
+| `gcp-kms` | the crypto key id, `[A-Za-z0-9_-]{1,63}` | not sent: the ciphertext names it |
+| `vault-transit` | `\w([\w.-]*\w)?` in ASCII | not sent: the ciphertext names it |
 
 ## Wrapping profiles
 
@@ -299,15 +324,17 @@ readers keep reading version 1.
 ## Test vectors
 
 [`hlxs-v1-vectors.json`](https://github.com/halyx-dev/halyx/blob/main/halyx-core/src/test/resources/hlxs/hlxs-v1-vectors.json)
-holds 30 vectors, under the same licence as this specification. Each gives the data key directly, so no key service
+holds 38 vectors, under the same licence as this specification. Each gives the data key directly, so no key service
 is needed, and its expectation:
 - `ok`: opens to `plaintext`. With `inputs`, a writer given the same inputs MUST produce `sealed` byte for byte.
 - `invalid`: a format error.
 - `integrity`: an integrity error.
 
-They cover one, two and sixteen keys; one segment, several, an exact multiple and an empty plaintext; empty AAD; the
-default segment size; a rewritten key list over an unchanged body; entries with unknown algorithms and schemes; and
-tampering with every header field, the body and the tags, plus truncation, reordering and extension.
+They cover one, two and sixteen keys; one segment, several, an exact multiple (with and without an extra empty final
+segment) and an empty plaintext; empty AAD; the default segment size; a rewritten key list over an unchanged body;
+entries with unknown algorithms and schemes; segment sizes out of range, malformed entries, and key ids and versions
+that aren't UTF-8; and tampering with every header field, the body and the tags, plus truncation, reordering and
+extension.
 
 Two implementations run them: Halyx's Java code (`HlxsVectorsTest`), and an independent Python decoder written from
 this page alone ([`tools/hlxs-python`](https://github.com/halyx-dev/halyx/tree/main/tools/hlxs-python)).

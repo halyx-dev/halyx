@@ -57,6 +57,9 @@ class KeyVaultKeyDriverTest {
                 .as("ids carry no version").isFalse();
         assertThat(driver.inLocation("azure-kv:https://acme.vault.azure.net/keys/")).isFalse();
         assertThat(driver.inLocation("aws-kms:https://acme.vault.azure.net/keys/orders")).isFalse();
+        assertThat(driver.inLocation("azure-kv:https://acme.vault.azure.net/keys/orders%2F..%2Fbilling")).isFalse();
+        assertThat(driver.inLocation("azure-kv:https://acme.vault.azure.net/keys/orders?x=1")).isFalse();
+        assertThat(driver.inLocation("azure-kv:https://acme.vault.azure.net/keys/orders.v2")).isFalse();
         assertThat(driver.unwraps(WrapAlgorithm.AZURE_RSA_OAEP_256)).isTrue();
         assertThat(driver.unwraps(WrapAlgorithm.AZURE_A256KW)).as("Managed HSM, not yet").isFalse();
     }
@@ -88,6 +91,17 @@ class KeyVaultKeyDriverTest {
                 WrapAlgorithm.AZURE_RSA_OAEP_256, new byte[256]);
 
         assertThatThrownBy(() -> driver(VAULT, false).unwrapKey(noVersion)).isInstanceOf(DataIntegrityException.class);
+    }
+
+    @Test
+    void anEntryWhoseVersionIsntAKeyVaultVersionIsRefusedBeforeAnyCall() {
+        for (String version : List.of("..", "v1/../../keys/billing", "v1%2F..", "v1?x=1")) {
+            WrappedKey forged = new WrappedKey("azure-kv:" + VAULT + "/keys/orders", Optional.of(version),
+                    WrapAlgorithm.AZURE_RSA_OAEP_256, new byte[256]);
+
+            assertThatThrownBy(() -> driver(VAULT, false).unwrapKey(forged)).as(version)
+                    .isInstanceOf(DataIntegrityException.class);
+        }
     }
 
     @Test

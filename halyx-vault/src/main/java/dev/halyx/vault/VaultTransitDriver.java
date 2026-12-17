@@ -73,6 +73,11 @@ final class VaultTransitDriver extends AbstractKeyStoreDriver {
     private static final Capabilities CAPABILITIES = Capabilities.of(KeyCapability.MAC,
             KeyCapability.SERVER_SIDE_REWRAP);
     private static final Pattern VERSIONED = Pattern.compile("vault:v(\\d+):(.+)", Pattern.DOTALL);
+    /**
+     * Transit's key names. An entry's name goes into a request path, and Vault decodes and cleans paths, redirecting
+     * {@code a%2F..%2Fb} to key {@code b}, so a name outside this syntax could reach a key outside the store.
+     */
+    private static final Pattern KEY_NAME = Pattern.compile("[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?");
     private static final Base64.Encoder B64 = Base64.getEncoder();
     private static final Base64.Decoder B64D = Base64.getDecoder();
 
@@ -427,8 +432,7 @@ final class VaultTransitDriver extends AbstractKeyStoreDriver {
 
     @Override
     public boolean inLocation(String keyId) {
-        return keyId.startsWith(idPrefix) && keyId.length() > idPrefix.length()
-                && keyId.indexOf('/', idPrefix.length()) < 0;
+        return keyId.startsWith(idPrefix) && KEY_NAME.matcher(keyId).region(idPrefix.length(), keyId.length()).matches();
     }
 
     @Override

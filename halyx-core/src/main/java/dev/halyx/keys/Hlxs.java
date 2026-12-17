@@ -29,6 +29,7 @@ import java.io.EOFException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -236,8 +237,10 @@ final class Hlxs {
                 byte[] wrapped = readField(in);
                 length += 2 + id.length + 2 + keyVersion.length + 1 + 2 + wrapped.length;
                 try {
-                    keys.add(new WrappedKey(new String(id, StandardCharsets.UTF_8),
-                            new String(keyVersion, StandardCharsets.UTF_8), wrapAlgorithm, wrapped));
+                    keys.add(new WrappedKey(utf8(id), utf8(keyVersion), wrapAlgorithm, wrapped));
+                } catch (CharacterCodingException e) {
+                    throw new InvalidArgumentException("Malformed HLXS key entry " + i + ": its key id or version "
+                            + "isn't UTF-8", e, null, null);
                 } catch (IllegalArgumentException e) {
                     throw new InvalidArgumentException("Malformed HLXS key entry " + i + ": " + e.getMessage(), e,
                             null, null);
@@ -254,6 +257,11 @@ final class Hlxs {
         byte[] value = new byte[in.readUnsignedShort()];
         in.readFully(value);
         return value;
+    }
+
+    /** Strict UTF-8: malformed bytes are refused, never replaced, so every reader sees the same key ids. */
+    private static String utf8(byte[] bytes) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     /** Seals {@code plaintext} in one go; the header comes from the arguments. */
