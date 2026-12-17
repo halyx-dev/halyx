@@ -31,6 +31,10 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.6"
     }
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.4"
+    }
   }
 }
 
@@ -361,6 +365,27 @@ resource "google_managed_kafka_cluster" "streams" {
   }
 }
 
+# Google gives new clusters bootstrap addresses like bootstrap-<id>.<hash>.<region>.managedkafka.s.cloud.goog, and
+# no longer the bootstrap.<cluster>.<region>.managedkafka.<project>.cloud.goog names it documented before; the
+# provider doesn't expose the address, so it is read from the API once the cluster exists.
+data "google_client_config" "kafka" {}
+
+data "http" "kafka_cluster" {
+  url             = "https://managedkafka.googleapis.com/v1/${google_managed_kafka_cluster.streams.id}"
+  request_headers = { Authorization = "Bearer ${data.google_client_config.kafka.access_token}" }
+  lifecycle {
+    postcondition {
+      condition     = self.status_code == 200 && try(jsondecode(self.response_body).bootstrapAddress, "") != ""
+      error_message = "The Managed Kafka API didn't give the cluster's bootstrap address."
+    }
+  }
+}
+
+locals {
+  kafka_bootstrap_address = jsondecode(data.http.kafka_cluster.response_body).bootstrapAddress
+  kafka_bootstrap         = strcontains(local.kafka_bootstrap_address, ":") ? local.kafka_bootstrap_address : "${local.kafka_bootstrap_address}:9092"
+}
+
 resource "google_managed_kafka_topic" "audit" {
   topic_id           = "audit"
   cluster            = google_managed_kafka_cluster.streams.cluster_id
@@ -484,7 +509,7 @@ output "env" {
     ORDERS_FULFILMENT_SUBSCRIPTION    = google_pubsub_subscription.fulfilment.name
     ORDERS_EVENT_BUS                  = google_eventarc_message_bus.events.id
     ORDERS_NOTIFICATIONS_SUBSCRIPTION = google_pubsub_subscription.notifications.name
-    ORDERS_KAFKA_BOOTSTRAP_SERVERS    = "bootstrap.${google_managed_kafka_cluster.streams.cluster_id}.${var.region}.managedkafka.${var.project}.cloud.goog:9092"
+    ORDERS_KAFKA_BOOTSTRAP_SERVERS    = local.kafka_bootstrap
     ORDERS_AUDIT_TOPIC                = google_managed_kafka_topic.audit.topic_id
     ORDERS_CACHE_ENDPOINT             = "rediss://${local.cache_primary.ip_address}:${local.cache_primary.port}"
     ORDERS_DB_NAME                    = google_sql_database.orders.name

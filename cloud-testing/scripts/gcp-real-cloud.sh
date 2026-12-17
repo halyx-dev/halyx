@@ -353,8 +353,8 @@ if [[ "$TIER" == 4 ]]; then
   ssh "${SSH_OPTS[@]}" "$RUNNER" java -version 2>&1 | head -1 | sed 's/^/  /'
   # No credentials leave this machine: the runner gets them from its metadata server, as the test service account.
   BOOTSTRAP="$(terraform -chdir="$TF_DIR" output -raw bootstrap)"
-  # The cluster can be ready before its DNS names reach the VPC: on 2026-12-17 it was created in under 10 minutes,
-  # and the bootstrap name didn't resolve on the runner when the tests started.
+  # A clear failure if the address doesn't resolve in the VPC, rather than every test failing on it: on 2026-12-17
+  # the tests used an address Google no longer creates (see infra/gcp/tier4).
   log "Waiting for ${BOOTSTRAP%:*} to resolve on the runner"
   for attempt in $(seq 1 60); do
     ssh "${SSH_OPTS[@]}" "$RUNNER" getent hosts "${BOOTSTRAP%:*}" >/dev/null && { echo "  resolves"; break; }
