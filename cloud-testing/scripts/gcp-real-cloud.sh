@@ -353,6 +353,14 @@ if [[ "$TIER" == 4 ]]; then
   ssh "${SSH_OPTS[@]}" "$RUNNER" java -version 2>&1 | head -1 | sed 's/^/  /'
   # No credentials leave this machine: the runner gets them from its metadata server, as the test service account.
   BOOTSTRAP="$(terraform -chdir="$TF_DIR" output -raw bootstrap)"
+  # The cluster can be ready before its DNS names reach the VPC: on 2026-12-17 it was created in under 10 minutes,
+  # and the bootstrap name didn't resolve on the runner when the tests started.
+  log "Waiting for ${BOOTSTRAP%:*} to resolve on the runner"
+  for attempt in $(seq 1 60); do
+    ssh "${SSH_OPTS[@]}" "$RUNNER" getent hosts "${BOOTSTRAP%:*}" >/dev/null && { echo "  resolves"; break; }
+    [[ $attempt == 60 ]] && { echo "  it still doesn't resolve after 10 minutes"; exit 1; }
+    sleep 10
+  done
   run_remote_tests "$RUNNER" halyx-gcp "dev.halyx.gcp.${IT_TEST:-RealGcpStreamIT}" "GOOGLE_CLOUD_PROJECT=$PROJECT" -- \
       -Dhalyx.real.gcp.streams=true -Dhalyx.real.gcp.run="$RUN" -Dhalyx.real.gcp.project="$PROJECT" \
       -Dhalyx.real.gcp.streams.bootstrap="$BOOTSTRAP" \
