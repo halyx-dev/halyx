@@ -28,6 +28,11 @@
 # The keys are tagged halyx-keys=long-lived and never halyx-test: every run may delete keys tagged halyx-test (see
 # infra/aws/k8s/test-identity-policy.json), and the teardown checks list them. Their aliases start tck-, outside
 # the halyx-* aliases a run may create and delete.
+#
+# Keys for one run instead: `TEMP_KEYS=1 cloud-testing/scripts/aws-real-cloud.sh` applies this stack as the test
+# user, with run_id set and a state file of the run's own, when the long-lived keys aren't there. The keys are then
+# tagged halyx-test=<run id>, and the run's teardown destroys the stack: the aliases go, and the keys are scheduled
+# for deletion, which KMS doesn't charge for. The test user needs run-keys-policy.json, next to this file, for that.
 
 terraform {
   required_version = ">= 1.5"
@@ -43,12 +48,16 @@ variable "region" {
   type = string
 }
 
+variable "run_id" {
+  type        = string
+  default     = ""
+  description = "Set only for keys made for one run (TEMP_KEYS=1): they are tagged halyx-test=<run id>, not long-lived"
+}
+
 provider "aws" {
   region = var.region
   default_tags {
-    tags = {
-      "halyx-keys" = "long-lived"
-    }
+    tags = var.run_id == "" ? { "halyx-keys" = "long-lived" } : { "halyx-test" = var.run_id }
   }
 }
 
