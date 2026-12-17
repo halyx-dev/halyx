@@ -801,10 +801,11 @@ them.
     gcloud projects add-iam-policy-binding "$PROJECT" --member "$SA" --role "roles/cloudkms.$role" --condition None
   done
   ```
-- The Secret Manager and Parameter Manager service agents must exist before the first run. A project Owner creates
-  them once:
+- The Cloud KMS API must be enabled, and the Secret Manager and Parameter Manager service agents must exist, before
+  the first run. A project Owner sets them up once:
 
   ```bash
+  gcloud services enable cloudkms.googleapis.com --project <project>
   gcloud beta services identity create --service secretmanager.googleapis.com --project <project>
   gcloud beta services identity create --service parametermanager.googleapis.com --project <project>
   ```
