@@ -143,10 +143,15 @@ def parse_header(sealed: bytes) -> Header:
     count = r.u8()
     keys = []
     for _ in range(count):
-        key_id = r.field().decode("utf-8")
-        key_version = r.field().decode("utf-8")
+        raw_id = r.field()
+        raw_version = r.field()
         wrap_algorithm = r.u8()
         wrapped = r.field()
+        try:
+            key_id = raw_id.decode("utf-8")
+            key_version = raw_version.decode("utf-8")
+        except UnicodeDecodeError:
+            raise InvalidFormat("A key id or key version isn't UTF-8") from None
         if ":" not in key_id or key_id.index(":") == 0 or not wrapped:
             raise InvalidFormat(f"Malformed key entry {key_id!r}")
         keys.append(KeyEntry(key_id, key_version, wrap_algorithm, wrapped))

@@ -52,6 +52,13 @@ class VaultTransitDriverTest {
         assertThat(driver.inLocation("vault-transit:transit/")).isFalse();
         assertThat(driver.inLocation("vault-transit:transit/a/b")).isFalse();
         assertThat(driver.inLocation("memory:transit/orders")).isFalse();
+        assertThat(driver.inLocation("vault-transit:transit/orders-v2.data_x")).isTrue();
+        // Vault decodes and cleans request paths: these would be redirected to key "billing".
+        assertThat(driver.inLocation("vault-transit:transit/orders%2F..%2Fbilling")).isFalse();
+        assertThat(driver.inLocation("vault-transit:transit/orders%2f..%2f..%2fdecrypt%2fbilling")).isFalse();
+        assertThat(driver.inLocation("vault-transit:transit/..")).isFalse();
+        assertThat(driver.inLocation("vault-transit:transit/orders?x=1")).isFalse();
+        assertThat(driver.inStore("vault-transit:transit/orders%2F..%2Fbilling", "orders")).isFalse();
         assertThat(driver.unwraps(WrapAlgorithm.VAULT_TRANSIT)).isTrue();
         assertThat(driver.unwraps(WrapAlgorithm.AWS_KMS)).isFalse();
     }

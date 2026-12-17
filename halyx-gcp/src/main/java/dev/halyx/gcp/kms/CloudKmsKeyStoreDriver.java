@@ -94,6 +94,8 @@ public final class CloudKmsKeyStoreDriver extends AbstractKeyStoreDriver {
     static final String SCHEME = "gcp-kms";
 
     private static final Pattern KEY_RING = Pattern.compile("projects/[^/]+/locations/[^/]+/keyRings/[^/]+");
+    /** Cloud KMS's crypto key ids: an entry's name is checked before it goes into a request. */
+    private static final Pattern KEY_ID = Pattern.compile("[A-Za-z0-9_-]{1,63}");
     private static final Pattern RSA_SIZE = Pattern.compile("_(\\d{4})_");
     private static final Capabilities CAPABILITIES = Capabilities.of(KeyCapability.MAC);
     /** The fixed additional authenticated data of the HLXS {@code gcp-kms} wrapping profile. */
@@ -646,8 +648,7 @@ public final class CloudKmsKeyStoreDriver extends AbstractKeyStoreDriver {
 
     @Override
     public boolean inLocation(String keyId) {
-        return keyId.startsWith(idPrefix) && keyId.length() > idPrefix.length()
-                && keyId.indexOf('/', idPrefix.length()) < 0;
+        return keyId.startsWith(idPrefix) && KEY_ID.matcher(keyId).region(idPrefix.length(), keyId.length()).matches();
     }
 
     /** A native prefix that is a full crypto key name prefix is matched against the full name. */

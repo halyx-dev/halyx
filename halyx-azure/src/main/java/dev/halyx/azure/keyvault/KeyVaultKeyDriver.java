@@ -62,6 +62,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Keys in one Azure Key Vault, the store's location. A key's name is the Key Vault key's; with native names, the
@@ -77,6 +78,12 @@ import java.util.function.Function;
 public final class KeyVaultKeyDriver extends AbstractKeyStoreDriver {
 
     static final String SCHEME = "azure-kv";
+    /**
+     * Key Vault's key names and version ids. An entry's name and version go into a request path, so anything else is
+     * refused before a request is made.
+     */
+    private static final Pattern KEY_NAME = Pattern.compile("[0-9A-Za-z-]{1,127}");
+    private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z-]{1,64}");
 
     private final KeyClient keys;
     private final KeyAsyncClient asyncKeys;
@@ -273,6 +280,10 @@ public final class KeyVaultKeyDriver extends AbstractKeyStoreDriver {
         String version = wrapped.version().orElseThrow(() -> new DataIntegrityException("An azure-kv entry always "
                 + "names the key version that wrapped it; this one has none (" + wrapped.keyId() + ")", null, provider,
                 null));
+        if (!VERSION.matcher(version).matches()) {
+            throw new DataIntegrityException("An azure-kv entry names a key version Key Vault can't have ("
+                    + wrapped.keyId() + ")", null, provider, null);
+        }
         return new Entry(wrapped.keyId().substring(idPrefix.length()), version);
     }
 
@@ -420,8 +431,8 @@ public final class KeyVaultKeyDriver extends AbstractKeyStoreDriver {
     /** Whether {@code keyId} names a key in this vault: the vault's host is compared without regard to case. */
     @Override
     public boolean inLocation(String keyId) {
-        return keyId.regionMatches(true, 0, idPrefix, 0, idPrefix.length()) && keyId.length() > idPrefix.length()
-                && keyId.indexOf('/', idPrefix.length()) < 0;
+        return keyId.regionMatches(true, 0, idPrefix, 0, idPrefix.length())
+                && KEY_NAME.matcher(keyId).region(idPrefix.length(), keyId.length()).matches();
     }
 
     /** Key Vault's key names are case-insensitive, so the prefix is too. */
