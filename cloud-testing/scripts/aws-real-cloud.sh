@@ -103,11 +103,13 @@ KEYS_DIR="$ROOT/cloud-testing/infra/aws/keys"
 RUN_KEYS=""   # the state file of the keys made for this run (TEMP_KEYS=1)
 
 # The keys stack, applied as the test user for this run only. IAM conditions on a new key's tag and on its aliases
-# can take a few minutes to apply, so the aliases are retried, and the keys are used only once they answer.
+# take up to 5 minutes to apply, and until then a request can be refused even after an earlier one was allowed (the
+# run of 2026-12-17 had SSM and S3 refused tck-server-side for 4 minutes). So the aliases are retried, and the tests
+# start 5 minutes after the aliases were made, once every key answers by alias.
 make_run_keys() {
   log "Creating KMS keys for this run (TEMP_KEYS=1)"
   RUN_KEYS="$(mktemp -d -t "halyx-$RUN-keys")/terraform.tfstate"
-  local vars=(-state="$RUN_KEYS" -var "region=$AWS_REGION" -var "run_id=$RUN") attempt
+  local vars=(-state="$RUN_KEYS" -var "region=$AWS_REGION" -var "run_id=$RUN") attempt alias
   terraform -chdir="$KEYS_DIR" init -input=false >/dev/null || return 1
   terraform -chdir="$KEYS_DIR" apply -auto-approve -input=false "${vars[@]}" -target=aws_kms_key.this \
       >/dev/null 2>"$RUN_KEYS.err" || { sed 's/^/  /' "$RUN_KEYS.err"; return 1; }
@@ -117,17 +119,30 @@ make_run_keys() {
     echo "  aliases refused while the keys' tag takes effect in IAM; trying again in 45s"
     sleep 45
   done
-  for attempt in $(seq 1 24); do
-    aws kms encrypt --key-id alias/tck-data --plaintext aGFseXg= --query KeyId --output text >/dev/null 2>&1 &&
-      aws kms get-public-key --key-id alias/tck-p384 --query KeyId --output text >/dev/null 2>&1 &&
-      aws kms generate-mac --key-id alias/tck-mac --mac-algorithm HMAC_SHA_256 --message aGFseXg= \
-          --query KeyId --output text >/dev/null 2>&1 &&
-      { echo "  keys ready"; return 0; }
-    [[ $attempt == 1 ]] && echo "  waiting for permissions by alias to take effect (up to 6 minutes)"
-    sleep 15
+  echo "  waiting 5 minutes for permissions by alias to take effect"
+  sleep 300
+  for alias in $(terraform -chdir="$KEYS_DIR" output -state="$RUN_KEYS" -json aliases \
+      | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)))'); do
+    for attempt in $(seq 1 12); do
+      key_answers "alias/$alias" && break
+      [[ $attempt == 12 ]] && { echo "  alias/$alias still refuses the test user"; return 1; }
+      sleep 15
+    done
   done
-  echo "  the keys' permissions by alias didn't take effect"
-  return 1
+  echo "  keys ready"
+}
+
+# One call each key allows the test user: by its usage, as the alias names it.
+key_answers() {
+  case "$1" in
+    alias/tck-rsa|alias/tck-p256|alias/tck-p384)
+      aws kms get-public-key --key-id "$1" --query KeyId --output text >/dev/null 2>&1 ;;
+    alias/tck-mac)
+      aws kms generate-mac --key-id "$1" --mac-algorithm HMAC_SHA_256 --message aGFseXg= \
+          --query KeyId --output text >/dev/null 2>&1 ;;
+    *)
+      aws kms encrypt --key-id "$1" --plaintext aGFseXg= --query KeyId --output text >/dev/null 2>&1 ;;
+  esac
 }
 
 # Keys pending deletion stay in the tagging index for their 7 days; they are gone for this check.
