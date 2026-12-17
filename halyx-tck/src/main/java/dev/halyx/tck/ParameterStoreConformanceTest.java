@@ -201,6 +201,9 @@ public abstract class ParameterStoreConformanceTest {
 
     @AfterEach
     void cleanUp() {
+        if (prefix == null) {
+            return; // skipped before it began: an environment gap, or not applicable with encryption
+        }
         ParameterStore store = wrap(newStore(config().prefix(prefix).build()));
         store.getAll("").keySet().forEach(name -> {
             try {
