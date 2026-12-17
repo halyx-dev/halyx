@@ -21,6 +21,7 @@ import dev.halyx.json.Json;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -52,14 +53,17 @@ class HlxsVectorsTest {
         return vectors.stream().map(v -> DynamicTest.dynamicTest(name(v), () -> check(v)));
     }
 
-    private static void check(Map<String, Object> vector) {
+    private static void check(Map<String, Object> vector) throws IOException {
         byte[] dek = hex(vector, "dataKey");
         byte[] aad = hex(vector, "aad");
         byte[] sealed = hex(vector, "sealed");
         switch ((String) vector.get("expect")) {
             case "ok" -> {
                 SealedData data = SealedData.parse(sealed);
-                assertThat(Hlxs.open(dek, data.header(), data.bytesUnsafe(), aad)).isEqualTo(hex(vector, "plaintext"));
+                byte[] plaintext = hex(vector, "plaintext");
+                assertThat(Hlxs.open(dek, data.header(), data.bytesUnsafe(), aad)).isEqualTo(plaintext);
+                assertThat(stream(dek, aad, sealed)).as("the streaming reader").isEqualTo(plaintext);
+                assertThat(range(dek, aad, sealed)).as("the range reader, over the whole plaintext").isEqualTo(plaintext);
                 if (vector.containsKey("inputs")) {
                     assertThat(HEX.formatHex(reseal(dek, aad, hex(vector, "plaintext"), map(vector.get("inputs")))))
                             .as("the writer reproduces the vector").isEqualTo(vector.get("sealed"));
@@ -76,6 +80,38 @@ class HlxsVectorsTest {
     private static void open(byte[] dek, byte[] aad, byte[] sealed) {
         SealedData data = SealedData.parse(sealed);
         Hlxs.open(dek, data.header(), data.bytesUnsafe(), aad);
+    }
+
+    /** Opens {@code sealed} as {@code KeyStore.decryptingStream(InputStream, byte[])} does. */
+    private static byte[] stream(byte[] dek, byte[] aad, byte[] sealed) throws IOException {
+        Hlxs.Header header = SealedData.parse(sealed).header();
+        Hlxs.checkCommitment(dek, header);
+        InputStream body = new ByteArrayInputStream(sealed, header.length(), sealed.length - header.length());
+        try (InputStream in = new OpeningInputStream(body, segments(dek, aad, header))) {
+            return in.readAllBytes();
+        }
+    }
+
+    /** Opens the whole plaintext as a range, with the final segment found from the sealed length, as blob reads do. */
+    private static byte[] range(byte[] dek, byte[] aad, byte[] sealed) throws IOException {
+        SealedHeader header = SealedHeader.read(new ByteArrayInputStream(sealed));
+        long total = header.plaintextLength(sealed.length);
+        long finalIndex = header.segments(sealed.length) - 1;
+        InputStream body = new ByteArrayInputStream(sealed, header.length(), sealed.length - header.length());
+        Hlxs.Segments segments = segments(dek, aad, header.header());
+        if (total == 0) {
+            RangeOpeningInputStream empty = new RangeOpeningInputStream(body, segments, 0, 0, 0, 0, 0);
+            empty.nextSegment();
+            return empty.readAllBytes();
+        }
+        long lastNeeded = (total - 1) / header.segmentSize();
+        try (InputStream in = new RangeOpeningInputStream(body, segments, 0, lastNeeded, finalIndex, 0, total)) {
+            return in.readAllBytes();
+        }
+    }
+
+    private static Hlxs.Segments segments(byte[] dek, byte[] aad, Hlxs.Header header) {
+        return new Hlxs.Segments(dek, header.salt(), header.noncePrefix(), header.segmentSize(), aad);
     }
 
     private static byte[] reseal(byte[] dek, byte[] aad, byte[] plaintext, Map<String, Object> inputs) {
