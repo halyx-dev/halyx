@@ -605,11 +605,15 @@ public abstract class KeyStoreConformanceTest {
             return read;
         });
         CryptoKey current = freshKey(store, encryptionKey(), KeyOptions.defaults());
-        SealedData rewrapped = current.rewrap(sealed);
-
-        assertThat(rewrapped.keys()).singleElement().satisfies(entry -> {
-            assertThat(entry.keyId()).isEqualTo(rotated.keyId());
-            assertThat(entry.version()).isEqualTo(rotated.currentVersion());
+        // A key service can report the new primary before it encrypts with it: Cloud KMS's primary version is
+        // eventually consistent, and a rewrap right after rotation still used the old one.
+        SealedData rewrapped = eventually(() -> {
+            SealedData attempt = current.rewrap(sealed);
+            assertThat(attempt.keys()).singleElement().satisfies(entry -> {
+                assertThat(entry.keyId()).isEqualTo(rotated.keyId());
+                assertThat(entry.version()).isEqualTo(rotated.currentVersion());
+            });
+            return attempt;
         });
         assertThat(Envelope.of(rewrapped).body).isEqualTo(Envelope.of(sealed).body);
         assertThat(current.decrypt(rewrapped, AAD)).isEqualTo(key.decrypt(sealed, AAD));
