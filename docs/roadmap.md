@@ -91,7 +91,7 @@ its format are done, and:
 
 | Item | Area | Today |
 |---|---|---|
-| R2DBC through the Cloud SQL connector ([#43](https://github.com/halyx-dev/halyx/issues/43)) | R2DBC | R2DBC connects to Cloud SQL directly, with IAM login; JDBC also works through the connector |
+| R2DBC through the Cloud SQL connector ([#43](https://github.com/halyx-dev/halyx/issues/43)) | R2DBC | With `gcp.sql.instance`, R2DBC connects through Google's R2DBC connectors, with password or IAM login, as JDBC does |
 | Fully non-blocking I/O for Google Cloud Storage, Service Bus receives, and Cosmos DB and Firestore read-then-write calls ([#46](https://github.com/halyx-dev/halyx/issues/46)) | Asynchronous I/O | These calls work and run on virtual threads, so they hold no platform thread while they wait; they become non-blocking when the SDKs allow it |
 
 ### Release 1.3.0 (planned)

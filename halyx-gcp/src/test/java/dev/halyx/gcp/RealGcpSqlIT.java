@@ -52,7 +52,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * SQL databases against real Cloud SQL (tier 2): IAM database authentication and password login for
- * PostgreSQL and MySQL, both directly over TLS to the public IP and through the Cloud SQL Java connector.
+ * PostgreSQL and MySQL, both directly over TLS to the public IP and through the Cloud SQL connectors, for JDBC
+ * and R2DBC.
  * Runs only with {@code -Dhalyx.real.gcp.sql=true}, normally through {@code TIER=2 cloud-testing/scripts/gcp-real-cloud.sh}.
  * The tests run as the service account Application Default Credentials impersonate, which is also the IAM
  * database user. Passwords come from the environment, never from system properties.
@@ -150,10 +151,25 @@ class RealGcpSqlIT {
         }
 
         @Test
-        void r2dbcThroughTheConnectorIsRefused() {
-            SqlConfig throughConnector = config(SqlAuth.iam(), b -> b.property(GcpProperties.SQL_INSTANCE, instance()));
-            assertThatThrownBy(() -> R2dbcDatabases.connectionFactory(gcp(), throughConnector))
-                    .hasMessageContaining("Cloud SQL connector");
+        void r2dbcConnectorIamLogin() {
+            assertThat(r2dbcThroughTheConnector(SqlAuth.iam())).isEqualTo(iamUser());
+        }
+
+        @Test
+        void r2dbcConnectorPasswordLogin() {
+            assertThat(r2dbcThroughTheConnector(admin())).isEqualTo(ADMIN_USER);
+        }
+
+        /** The current user over a pooled R2DBC connection through the Cloud SQL R2DBC connector. */
+        private String r2dbcThroughTheConnector(SqlAuth auth) {
+            boolean postgres = engine() == SqlEngine.POSTGRESQL;
+            ConnectionPool pool = R2dbcDatabases.connectionFactory(gcp(),
+                    config(auth, b -> b.property(GcpProperties.SQL_INSTANCE, instance())));
+            try {
+                return first(pool, postgres ? "SELECT current_user" : "SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', 1)");
+            } finally {
+                pool.dispose();
+            }
         }
 
         static SqlAuth admin() {

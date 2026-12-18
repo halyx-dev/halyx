@@ -257,6 +257,12 @@
             <artifactId>r2dbc-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- R2DBC through the Cloud SQL connector, in the real-cloud Spring R2DBC test -->
+        <dependency>
+            <groupId>com.google.cloud.sql</groupId>
+            <artifactId>cloud-sql-connector-r2dbc-postgres</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Spring Data repositories, on the Spring Data Boot 4 manages -->
         <dependency>
             <groupId>dev.halyx</groupId>

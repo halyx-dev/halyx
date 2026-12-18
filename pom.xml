@@ -390,6 +390,16 @@
                 <version>${cloud-sql-connector.version}</version>
             </dependency>
             <dependency>
+                <groupId>com.google.cloud.sql</groupId>
+                <artifactId>cloud-sql-connector-r2dbc-postgres</artifactId>
+                <version>${cloud-sql-connector.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.cloud.sql</groupId>
+                <artifactId>cloud-sql-connector-r2dbc-mysql</artifactId>
+                <version>${cloud-sql-connector.version}</version>
+            </dependency>
+            <dependency>
                 <groupId>io.lettuce</groupId>
                 <artifactId>lettuce-core</artifactId>
                 <version>${lettuce.version}</version>

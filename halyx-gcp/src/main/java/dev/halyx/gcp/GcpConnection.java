@@ -449,12 +449,29 @@ final class GcpConnection implements ProviderConnection {
         return properties;
     }
 
+    /**
+     * The instance's host, or with {@code gcp.sql.instance} the Cloud SQL R2DBC connector: the instance connection
+     * name as the host, and R2DBC options for the connector's {@code gcp} driver, which sets up TLS and, for IAM,
+     * logs in with the identity's token itself, as the JDBC connector does.
+     */
     @Override
     public SqlEndpoint sqlEndpoint(SqlConfig sql) {
-        if (sql.property(GcpProperties.SQL_INSTANCE).isPresent()) {
-            throw new UnsupportedFeatureException("The Cloud SQL connector connects through its own socket factory, "
-                    + "so it has no endpoint to hand out; connect to the instance's IP address instead",
-                    null, GcpProvider.ID, null);
+        Optional<String> instance = sql.property(GcpProperties.SQL_INSTANCE);
+        if (instance.isPresent()) {
+            checkIam(sql);
+            boolean iam = sql.auth() instanceof SqlAuth.Iam;
+            Map<String, String> options = new LinkedHashMap<>(CloudSqlConnector.r2dbcOptions(sql.engine(), instance.get(), iam));
+            if (config.credentials() instanceof Credentials.Impersonation impersonation) {
+                options.put("TARGET_PRINCIPAL", impersonation.target());
+            }
+            SqlCredentialsSource credentials = switch (sql.auth()) {
+                case SqlAuth.Password password -> JdbcDatabases.passwordSource(password);
+                case SqlAuth.Iam i -> {
+                    String user = new CloudSqlIamTokens(googleCredentials(), sql.engine(), i.username()).username();
+                    yield () -> SqlLogin.password(user, null);
+                }
+            };
+            return new SqlEndpoint(sql.engine(), instance.get(), sql.port(), sql.database(), credentials, false, options);
         }
         String host = sql.host().orElseThrow(() -> new IllegalArgumentException(
                 "Cloud SQL needs a host, or " + GcpProperties.SQL_INSTANCE + " for the Cloud SQL connector"));

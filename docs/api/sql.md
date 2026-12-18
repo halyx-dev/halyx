@@ -141,9 +141,26 @@ DatabaseClient client = DatabaseClient.create(orders);     // Spring's, or any R
 | SQL Server | `io.r2dbc:r2dbc-mssql` | no: the driver takes passwords only, so use password auth, or JDBC for Entra ID |
 
 The pool's size and timeouts come from the config's `PoolSettings`. Close it with `dispose()`; it doesn't
-close with the Halyx context. R2DBC connects to a host, so on Google Cloud use the instance's IP address, not
-the Cloud SQL connector (`gcp.sql.instance`). Other clients can get the same endpoint and login from
+close with the Halyx context. Other clients can get the same endpoint and login from
 `CloudContext.sqlEndpoint(config)`.
+
+**Through the Cloud SQL connector.** On Google Cloud, set `gcp.sql.instance` as for JDBC, and the pool connects
+through Google's R2DBC connector, which handles TLS and IAM itself and needs no authorized networks:
+
+```java
+ConnectionPool orders = R2dbcDatabases.connectionFactory(halyx.provider("gcp"),
+        SqlConfig.builder(SqlEngine.POSTGRESQL)
+                .property(GcpProperties.SQL_INSTANCE, "acme-prod:europe-west2:orders")
+                .database("orders")
+                .auth(SqlAuth.iam())
+                .build());
+```
+
+Add `com.google.cloud.sql:cloud-sql-connector-r2dbc-postgres` or `cloud-sql-connector-r2dbc-mysql`, whose
+versions `halyx-bom` manages, next to the driver. The PostgreSQL connector needs `r2dbc-postgresql` 1.1 or later;
+Spring Boot 3.5 manages 1.0, so set the `r2dbc-postgresql.version` property to `1.1.2.RELEASE` there (Boot 4
+manages 1.1). With impersonated credentials, the connector logs in as the target service account, as the JDBC
+connector does. There is no R2DBC connector for SQL Server.
 
 **Reactor Netty versions.** The R2DBC drivers depend on `reactor-netty-core`, and the Azure SDK on
 `reactor-netty-http`. The two must be the same version, or the Azure SDK fails with

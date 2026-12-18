@@ -17,6 +17,7 @@ package dev.halyx.sql;
 
 import dev.halyx.sql.spi.SqlCredentialsSource;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -31,15 +32,33 @@ import java.util.Objects;
  * @param port        the port
  * @param database    the database name
  * @param credentials the login for a new connection
- * @param tlsRequired whether connections must use TLS: always with cloud IAM logins
+ * <p>A provider that connects through its own R2DBC driver sets {@code r2dbcOptions}: R2DBC connection factory
+ * options by name, {@code driver} and {@code protocol} among them, which an R2DBC client passes as they are, with the
+ * host, port, database and login. The Cloud SQL connector is one: its host is the instance connection name, and it
+ * sets up TLS itself.
+ *
+ * @param engine       the database engine
+ * @param host         the host to connect to
+ * @param port         the port
+ * @param database     the database name
+ * @param credentials  the login for a new connection
+ * @param tlsRequired  whether connections must use TLS: always with cloud IAM logins
+ * @param r2dbcOptions R2DBC options for the provider's own R2DBC driver, or empty for the engine's usual driver
  */
 public record SqlEndpoint(SqlEngine engine, String host, int port, String database, SqlCredentialsSource credentials,
-                          boolean tlsRequired) {
+                          boolean tlsRequired, Map<String, String> r2dbcOptions) {
 
     public SqlEndpoint {
         Objects.requireNonNull(engine, "engine");
         Objects.requireNonNull(host, "host");
         Objects.requireNonNull(database, "database");
         Objects.requireNonNull(credentials, "credentials");
+        r2dbcOptions = Map.copyOf(Objects.requireNonNull(r2dbcOptions, "r2dbcOptions"));
+    }
+
+    /** An endpoint for the engine's usual drivers. */
+    public SqlEndpoint(SqlEngine engine, String host, int port, String database, SqlCredentialsSource credentials,
+                       boolean tlsRequired) {
+        this(engine, host, port, database, credentials, tlsRequired, Map.of());
     }
 }

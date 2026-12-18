@@ -285,9 +285,20 @@
             <artifactId>spring-data-r2dbc</artifactId>
             <scope>test</scope>
         </dependency>
+        <!--
+          1.1, not the 1.0 Boot 3.5 manages: the Cloud SQL R2DBC connector needs it, so a Boot 3.5 application using
+          the connector sets r2dbc-postgresql.version the same way
+        -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>r2dbc-postgresql</artifactId>
+            <version>${r2dbc-postgresql4.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- R2DBC through the Cloud SQL connector, in the real-cloud Spring R2DBC test -->
+        <dependency>
+            <groupId>com.google.cloud.sql</groupId>
+            <artifactId>cloud-sql-connector-r2dbc-postgres</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- WebFlux endpoints over the reactive beans, tested without a server (WebTestClient on the context) -->

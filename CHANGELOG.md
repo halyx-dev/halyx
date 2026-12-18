@@ -52,6 +52,11 @@
   in those formats; and `halyx-ai-review` checks key features a cloud lacks and encryption tied to one cloud (rules
   C12 and C13).
 
+- **R2DBC through the Cloud SQL connector** ([#43](https://github.com/halyx-dev/halyx/issues/43)): with
+  `gcp.sql.instance`, `R2dbcDatabases` and `halyx.r2dbc-databases` connect through Google's R2DBC connectors
+  (`cloud-sql-connector-r2dbc-postgres` and `-mysql`, managed in `halyx-bom`), with password or IAM login and no
+  authorized networks. `SqlEndpoint` gains `r2dbcOptions`, for a provider's own R2DBC driver.
+
 - **Conformance kits:** a key store kit, and kits for blob, document and parameter encryption. The blob store,
   document store, document repository, parameter store, messaging and stream kits run again through each encrypted
   view, on the memory provider and on each cloud's emulator with its own key service.
