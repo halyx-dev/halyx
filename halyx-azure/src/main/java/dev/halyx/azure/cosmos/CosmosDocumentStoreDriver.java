@@ -254,6 +254,46 @@ public final class CosmosDocumentStoreDriver extends AbstractDocumentStoreDriver
         }
     }
 
+    @Override
+    public CompletableFuture<Item> updateAsync(Key key, DocumentUpdate update, Optional<Version> ifVersion, Instant expiresAt,
+                                               Executor blocking) {
+        return patchAsync(key, update, update.remove(), ifVersion, expiresAt)
+                .exceptionallyCompose(error -> {
+                    if (!(AsyncInvocation.unwrap(error) instanceof CosmosException e)) {
+                        return CompletableFuture.failedFuture(error);
+                    }
+                    if (e.getStatusCode() != 400 || update.remove().isEmpty()) {
+                        return CompletableFuture.failedFuture(conditionFailure(key, e));
+                    }
+                    // As in update: drop the removals of fields that aren't there, and retry on the version just read.
+                    return getAsync(key, blocking).thenCompose(found -> {
+                        if (found.isEmpty()) {
+                            return CompletableFuture.failedFuture(new NotFoundException("No item " + key, e, AzureProvider.ID, "404"));
+                        }
+                        Item current = found.get();
+                        if (ifVersion.isPresent() && !ifVersion.get().equals(current.version())) {
+                            return CompletableFuture.failedFuture(
+                                    new PreconditionFailedException("Item " + key + " changed", e, AzureProvider.ID, "412"));
+                        }
+                        Set<String> present = new HashSet<>(update.remove());
+                        present.retainAll(current.document().fieldNames());
+                        return patchAsync(key, update, present, Optional.of(current.version()), expiresAt)
+                                .exceptionallyCompose(retry -> CompletableFuture.failedFuture(
+                                        AsyncInvocation.unwrap(retry) instanceof CosmosException r ? conditionFailure(key, r) : retry));
+                    });
+                });
+    }
+
+    private CompletableFuture<Item> patchAsync(Key key, DocumentUpdate update, Set<String> removes, Optional<Version> ifVersion,
+                                               Instant expiresAt) {
+        var options = new CosmosPatchItemRequestOptions();
+        options.setContentResponseOnWriteEnabled(true);
+        ifVersion.ifPresent(v -> options.setIfMatchETag(v.value()));
+        return asyncContainer.get().patchItem(id(key), new PartitionKey(key.partition()),
+                        patchOperations(update, removes, expiresAt), options, ObjectNode.class).toFuture()
+                .thenApply(response -> toItem(response.getItem(), response.getETag()));
+    }
+
     private RuntimeException conditionFailure(Key key, CosmosException e) {
         return switch (e.getStatusCode()) {
             case 404 -> new NotFoundException("No item " + key, e, AzureProvider.ID, "404");
