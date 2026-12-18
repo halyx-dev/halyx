@@ -13,7 +13,7 @@ the `halyx_test` IAM user. Every run creates its own throwaway resources and del
 
 | Tier | Services | Latest result |
 |---|---|---|
-| [1](#tier-1-latest-result) | S3, DynamoDB, SSM Parameter Store, Secrets Manager, SNS, SQS, EventBridge; Spring Data repositories (blocking and reactive) on DynamoDB, and Spring Boot on DynamoDB, EventBridge and, with halyx-reactor, WebFlux | **238/240**, 2 skipped (expected); Spring **20/22**, 2 skipped (expected) |
+| [1](#tier-1-latest-result) | S3, DynamoDB, SSM Parameter Store, Secrets Manager, SNS, SQS, EventBridge; Spring Data repositories (blocking and reactive) on DynamoDB, and Spring Boot on DynamoDB, EventBridge and, with halyx-reactor, WebFlux | **576/597** passed, 21 skipped (expected); Spring **30/32**, 2 skipped (expected) |
 | [2](#tier-2-latest-result) | RDS for PostgreSQL and MySQL with IAM auth; R2DBC and Spring Data R2DBC | **16/16**; Spring **2/2** |
 | [3](#tier-3-latest-result) | ElastiCache for Valkey with IAM auth | **56/56**; Spring **2/2** |
 | [4](#tier-4-not-run) | Streams on MSK Serverless with IAM | not run: the test account's Free plan doesn't allow MSK |
@@ -637,6 +637,10 @@ Then Spring Boot 3.5 and 4: a provider with `credentials.type: impersonate`, `ta
 | `r26110120300038` | tier 2, plus Spring Boot 3 and 4 | **16/16**; Spring **2/2** | clean | Full regression before 1.1.0, at `40d4101`. |
 | `r26110120427cff` | tier 3, plus Spring Boot 3 and 4 | **56/56**; Spring **2/2** | clean | Full regression before 1.1.0, at `40d4101`. |
 | `r2611012059e552` | tier 5, plus Spring Boot 3 and 4 | **3/3**; Spring **2/2** | clean | Full regression before 1.1.0, at `40d4101`. |
+| `r2612181748f568` | tier 1 with keys made for the run (`TEMP_KEYS=1`), plus Spring Boot 3 and 4 | **576/597**, 21 skipped; Spring **30/32**, 2 skipped | clean; the run's KMS keys scheduled for deletion, which AWS doesn't charge for | Full regression before 1.2.0, at `add989c`. The key suites: KMS 61/65, encrypted S3, DynamoDB, SSM and Secrets Manager, and Spring keys 5/5 on each Boot. Skips: key features KMS lacks (4), blob tests that don't apply through an encrypted view (15), and the per-service ones of 1.1.0 |
+| `r26121818227854` | tier 2, plus Spring Boot 3 and 4 | **16/16**; Spring **2/2** | clean | Full regression before 1.2.0, at `add989c`. |
+| `r2612181833d0b1` | tier 3, plus Spring Boot 3 and 4 | **56/56**; Spring **2/2** | clean | Full regression before 1.2.0, at `add989c`. |
+| `r2612181854c12a` | tier 5, plus Spring Boot 3 and 4 | **3/3**; Spring **2/2** | clean | Full regression before 1.2.0, at `add989c`. |
 
 ## What real AWS found
 

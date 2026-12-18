@@ -13,10 +13,10 @@ the `halyx-test` service account, impersonated through Application Default Crede
 
 | Tier | Services | Latest result |
 |---|---|---|
-| [1](#tier-1-latest-result) | Cloud Storage, Firestore, Pub/Sub, Secret Manager, Parameter Manager, Eventarc Advanced; Spring Data repositories (blocking and reactive) on Firestore, and Spring Boot on Firestore, Eventarc and, with halyx-reactor, WebFlux | **240/246** passed, 6 skipped (expected); Spring **20/22**, 2 skipped (expected) |
-| [2](#tier-2-latest-result) | Cloud SQL for PostgreSQL and MySQL with IAM auth, direct and through the Cloud SQL connector; R2DBC and Spring Data R2DBC | **22/22**; Spring **2/2** |
+| [1](#tier-1-latest-result) | Cloud Storage, Firestore, Pub/Sub, Secret Manager, Parameter Manager, Eventarc Advanced; Spring Data repositories (blocking and reactive) on Firestore, and Spring Boot on Firestore, Eventarc and, with halyx-reactor, WebFlux | **536/557** passed, 21 skipped (expected); Spring **30/32**, 2 skipped (expected) |
+| [2](#tier-2-latest-result) | Cloud SQL for PostgreSQL and MySQL with IAM auth, direct and through the Cloud SQL connector; R2DBC and Spring Data R2DBC | **24/24**; Spring **4/4** |
 | [3](#tier-3-latest-result) | Memorystore for Valkey with IAM auth and TLS (private CA) | **57/57**; Spring **2/2** |
-| [4](#tier-4-latest-result) | Streams on Managed Service for Apache Kafka with Google IAM, from a runner inside the VPC, plus Spring Boot 3 and 4 | **29/29**; Spring **2/2** |
+| [4](#tier-4-latest-result) | Streams on Managed Service for Apache Kafka with Google IAM, from a runner inside the VPC, plus Spring Boot 3 and 4 | **30/30**; Spring **2/2** |
 
 <details open markdown="block">
   <summary>Contents</summary>
@@ -419,8 +419,10 @@ with no privileges there; see the findings below.
 | `tokenDoesNotLogInAUserNotEnabledForIam`: a token for `halyx_password_only` is rejected | passed (3.1s) | passed (3.1s) |
 | `wrongPasswordDoesNotLogIn` | passed (1.3s) | passed (1.3s) |
 | `r2dbcIamLoginWithDerivedUserRunsQueriesOverTls`: R2DBC (`halyx-r2dbc`), `SqlAuth.iam()` with the user derived from the service account, over TLS | passed (1.4s) | passed (1.4s) |
-| `r2dbcThroughTheConnectorIsRefused`: R2DBC needs a host: `gcp.sql.instance` is refused, saying so | passed (0.0s) | passed (0.0s) |
+| `r2dbcConnectorIamLogin`: R2DBC through the Cloud SQL R2DBC connector (`gcp.sql.instance`), IAM login (from 1.2.0) | passed | passed |
+| `r2dbcConnectorPasswordLogin`: the same with a password (from 1.2.0) | passed | passed |
 | Spring Data R2DBC over `halyx.r2dbc-databases` with Cloud SQL IAM, Spring Boot 3.5 and 4 | passed, passed | — |
+| The same through the Cloud SQL R2DBC connector, Spring Boot 3.5 and 4 (from 1.2.0) | passed, passed | — |
 
 ### Login latency
 
@@ -687,6 +689,12 @@ Then Spring Boot 3.5 and 4: a provider with `credentials.type: impersonate` and 
 | `r261101220895fe` | tier 3, plus Spring Boot 3 and 4 | **57/57**; Spring **2/2** | clean | Full regression before 1.1.0, at `40d4101`. |
 | `r26110122291cd3` | tier 4, plus Spring Boot 3 and 4 | **29/29**; Spring **2/2** | clean | Full regression before 1.1.0, at `40d4101`. |
 | `r26110123052fed` | tier 5, plus Spring Boot 3 and 4 | **3/3**; Spring **2/2** | clean | Full regression before 1.1.0, at `40d4101`. |
+| `r2612181748280a` | tier 1 with keys made for the run (`TEMP_KEYS=1`), plus Spring Boot 3 and 4 | **536/557**, 21 skipped; Spring **30/32**, 2 skipped | clean; every version of the run's keys destroyed | Full regression before 1.2.0, at `add989c`, with Firestore's non-blocking `update` and versioned `put`. The key suites: Cloud KMS 65/65, encrypted Cloud Storage, Firestore, Secret Manager and Parameter Manager, and Spring keys 5/5 on each Boot. Skips: blob tests that don't apply through an encrypted view (15), and the per-service ones of 1.1.0 |
+| `r2612181906c528` | tier 2, plus Spring Boot 3 and 4 | **24/24**; Spring 2/4 | clean | Full regression before 1.2.0, at `add989c`. R2DBC through the Cloud SQL connector logged in with IAM and a password on both engines. The Spring test through the connector logged in and ran queries on both Boots, then failed its own check of `pg_stat_ssl`: through the connector, TLS is the connector's tunnel to the instance's server-side proxy, which reaches PostgreSQL locally. The check now runs for direct connections only (#90) |
+| `r261218200123de` | tier 2, plus Spring Boot 3 and 4 | **24/24**; Spring **4/4** | clean | Latest tier 2 result, with #90: Spring Data R2DBC direct and through the connector on Boot 3.5 and 4. |
+| `r26121819231b75` | tier 3, plus Spring Boot 3 and 4 | **57/57**; Spring **2/2** | clean | Full regression before 1.2.0, at `add989c`. |
+| `r26121819435704` | tier 4, plus Spring Boot 3 and 4 | **30/30**; Spring **2/2** | clean | Full regression before 1.2.0, at `add989c`. The bootstrap address now comes from the Managed Kafka API (#85). |
+| `r2612182016745a` | tier 5, plus Spring Boot 3 and 4 | **3/3**; Spring **2/2** | clean | Full regression before 1.2.0, at `add989c`. |
 
 ## What real GCP found
 
