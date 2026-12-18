@@ -14,9 +14,9 @@
     `decryptingStream`, and `encryptBody` and `decryptBody` in halyx-reactor, seal and open large data one segment at a
     time.
   - `SealedData` in **HLXS v1**, a published format ([`keys-format.md`](docs/api/keys-format.md)) with JSON test
-    vectors and a Python decoder that CI runs against them. The spec and vectors are under OWFa 1.0; the code stays
-    Apache-2.0. Sealed data can carry the data key wrapped by up to 16 keys on any providers, with a key commitment, so
-    data sealed for keys on two clouds opens on either. `rewrap`, `addTo` and `withoutKey` change only the header.
+    vectors and a Python decoder that CI runs against them. Sealed data can carry the data key wrapped by up to 16
+    keys on any providers, with a key commitment, so data sealed for keys on two clouds opens on either. `rewrap`,
+    `addTo` and `withoutKey` change only the header.
   - Signing (RSA-PSS, RSA PKCS #1 v1.5, ECDSA P-256 and P-384) with local verification against cached public keys,
     and HMAC-SHA256 MACs on AWS, Google Cloud and Vault (`KeyCapability.MAC`). `publicKeys()` for JWK sets.
   - `DataKey` for your own formats, and for sealing several messages with one key service call.
@@ -51,6 +51,11 @@
   Encryption SDK, Tink, SSE-KMS, encryption scopes and customer-managed keys, and plans for ciphertext already stored
   in those formats; and `halyx-ai-review` checks key features a cloud lacks and encryption tied to one cloud (rules
   C12 and C13).
+
+- **Non-blocking document updates** ([#46](https://github.com/halyx-dev/halyx/issues/46)): in `async()` and the
+  reactive views, `update` on Cosmos DB and Firestore, and a versioned `put` on Firestore, no longer block a thread.
+  Cosmos DB patches through its async client, and Firestore checks and writes in an asynchronous transaction. Cloud
+  Storage and Service Bus receives still run on virtual threads: their Java SDKs have no asynchronous API that fits.
 
 - **R2DBC through the Cloud SQL connector** ([#43](https://github.com/halyx-dev/halyx/issues/43)): with
   `gcp.sql.instance`, `R2dbcDatabases` and `halyx.r2dbc-databases` connect through Google's R2DBC connectors

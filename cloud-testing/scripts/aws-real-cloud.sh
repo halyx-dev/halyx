@@ -99,64 +99,8 @@ if [[ "$TIER" == 3 ]]; then
 fi
 
 log() { printf '\n== %s\n' "$*"; }
-KEYS_DIR="$ROOT/cloud-testing/infra/aws/keys"
-RUN_KEYS=""   # the state file of the keys made for this run (TEMP_KEYS=1)
-
-# The keys stack, applied as the test user for this run only. IAM conditions on a new key's tag and on its aliases
-# take up to 5 minutes to apply, and until then a request can be refused even after an earlier one was allowed (the
-# run of 2026-12-17 had SSM and S3 refused tck-server-side for 4 minutes). So the aliases are retried, and the tests
-# start 5 minutes after the aliases were made, once every key answers by alias.
-make_run_keys() {
-  log "Creating KMS keys for this run (TEMP_KEYS=1)"
-  RUN_KEYS="$(mktemp -d -t "halyx-$RUN-keys")/terraform.tfstate"
-  local vars=(-state="$RUN_KEYS" -var "region=$AWS_REGION" -var "run_id=$RUN") attempt alias
-  terraform -chdir="$KEYS_DIR" init -input=false >/dev/null || return 1
-  terraform -chdir="$KEYS_DIR" apply -auto-approve -input=false "${vars[@]}" -target=aws_kms_key.this \
-      >/dev/null 2>"$RUN_KEYS.err" || { sed 's/^/  /' "$RUN_KEYS.err"; return 1; }
-  for attempt in $(seq 1 8); do
-    terraform -chdir="$KEYS_DIR" apply -auto-approve -input=false "${vars[@]}" >/dev/null 2>"$RUN_KEYS.err" && break
-    [[ $attempt == 8 ]] && { sed 's/^/  /' "$RUN_KEYS.err"; return 1; }
-    echo "  aliases refused while the keys' tag takes effect in IAM; trying again in 45s"
-    sleep 45
-  done
-  echo "  waiting 5 minutes for permissions by alias to take effect"
-  sleep 300
-  for alias in $(terraform -chdir="$KEYS_DIR" output -state="$RUN_KEYS" -json aliases \
-      | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)))'); do
-    for attempt in $(seq 1 12); do
-      key_answers "alias/$alias" && break
-      [[ $attempt == 12 ]] && { echo "  alias/$alias still refuses the test user"; return 1; }
-      sleep 15
-    done
-  done
-  echo "  keys ready"
-}
-
-# One call each key allows the test user: by its usage, as the alias names it.
-key_answers() {
-  case "$1" in
-    alias/tck-rsa|alias/tck-p256|alias/tck-p384)
-      aws kms get-public-key --key-id "$1" --query KeyId --output text >/dev/null 2>&1 ;;
-    alias/tck-mac)
-      aws kms generate-mac --key-id "$1" --mac-algorithm HMAC_SHA_256 --message aGFseXg= \
-          --query KeyId --output text >/dev/null 2>&1 ;;
-    *)
-      aws kms encrypt --key-id "$1" --plaintext aGFseXg= --query KeyId --output text >/dev/null 2>&1 ;;
-  esac
-}
-
-# Keys pending deletion stay in the tagging index for their 7 days; they are gone for this check.
-not_pending_deletion() {
-  local arn
-  while read -r arn; do
-    [[ -z "$arn" ]] && continue
-    if [[ "$arn" == *:key/* && "$(aws kms describe-key --key-id "$arn" --query KeyMetadata.KeyState \
-        --output text 2>/dev/null)" == PendingDeletion ]]; then
-      continue
-    fi
-    echo "$arn"
-  done
-}
+# shellcheck source=run-keys.sh
+source "$ROOT/cloud-testing/scripts/run-keys.sh"
 # shellcheck source=in-vpc-runner.sh
 source "$ROOT/cloud-testing/scripts/in-vpc-runner.sh"
 
@@ -185,17 +129,7 @@ teardown() {
   if [[ "$TIER" == 3 && -n "${WORK:-}" ]]; then
     [[ -S "$WORK/ssh" ]] && ssh -S "$WORK/ssh" -O exit bastion 2>/dev/null && echo "  tunnel closed"
   fi
-  if [[ -n "$RUN_KEYS" && -f "$RUN_KEYS" ]]; then
-    log "Deleting the run's KMS keys"
-    if terraform -chdir="$KEYS_DIR" destroy -auto-approve -input=false -state="$RUN_KEYS" \
-        -var "region=$AWS_REGION" -var "run_id=$RUN" >/dev/null; then
-      echo "  aliases deleted, keys scheduled for deletion"
-      rm -rf "$(dirname "$RUN_KEYS")"
-    else
-      echo "  KEYS DESTROY FAILED: terraform -chdir=$KEYS_DIR destroy -state=$RUN_KEYS -var region=$AWS_REGION -var run_id=$RUN"
-      [[ $status == 0 ]] && status=1
-    fi
-  fi
+  aws_destroy_run_keys || { [[ $status == 0 ]] && status=1; }
   sweep
   log "terraform destroy"
   if (cd "$TF_DIR" && terraform destroy -auto-approve -input=false "${TF_VARS[@]}" >/dev/null); then
@@ -213,10 +147,8 @@ teardown() {
   # directly below instead.
   left=$(aws resourcegroupstaggingapi get-resources --tag-filters "Key=halyx-test,Values=$RUN" \
       --query 'ResourceTagMappingList[].ResourceARN' --output text | tr '\t' '\n' | grep -v -E ':(instance|volume)/' \
-      | not_pending_deletion)
-  if [[ -n "$RUN_KEYS" ]]; then
-    left+=$(aws kms list-aliases --query "Aliases[?starts_with(AliasName, 'alias/tck-')].AliasName" --output text)
-  fi
+      | aws_not_pending_deletion)
+  [[ -n "$AWS_RUN_KEYS" ]] && left+=$(aws_run_key_aliases)
   left+=$(aws sns list-topics --query "Topics[?contains(TopicArn, ':halyx-$RUN-')].TopicArn" --output text)
   left+=$(aws sqs list-queues --queue-name-prefix "halyx-$RUN-" --query 'QueueUrls' --output text 2>/dev/null | grep -v None)
   left+=$(aws events list-event-buses --name-prefix "halyx-$RUN-" --query 'EventBuses[].Name' --output text)
@@ -401,14 +333,14 @@ KEYS=false
 if aws kms describe-key --key-id alias/tck-data >/dev/null 2>&1; then
   KEYS=true
 elif [[ "${TEMP_KEYS:-}" == 1 ]]; then
-  make_run_keys || exit 1
+  aws_make_run_keys || exit 1
   KEYS=true
 else
   echo "No long-lived keys (alias/tck-data) in $AWS_REGION: the key tests are skipped. See docs/cloud-testing/aws.md."
 fi
 ROTATE=false
 # Keys made for the run are deleted at its end, so their rotations cost nothing that lasts.
-[[ "${KEY_ROTATION:-}" == 1 || -n "$RUN_KEYS" ]] && ROTATE=true
+[[ "${KEY_ROTATION:-}" == 1 || -n "$AWS_RUN_KEYS" ]] && ROTATE=true
 
 log "Running the conformance kits against real AWS"
 mvn -o verify -pl halyx-aws -Dit.test="${IT_TEST:-RealAwsIT,RealAwsKeysIT}" -Dtest=none \

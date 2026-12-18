@@ -24,9 +24,12 @@ import dev.halyx.config.ProviderConfig;
 import dev.halyx.nosql.AsyncDocumentStore;
 import dev.halyx.nosql.Document;
 import dev.halyx.nosql.DocumentStore;
+import dev.halyx.nosql.DocumentUpdate;
+import dev.halyx.nosql.Item;
 import dev.halyx.nosql.Key;
 import dev.halyx.nosql.Query;
 import dev.halyx.nosql.TableConfig;
+import dev.halyx.nosql.WriteOptions;
 import dev.halyx.reactor.ReactiveHalyx;
 import dev.halyx.tck.CompletingThreads;
 import dev.halyx.tck.DocumentStoreConformanceTest;
@@ -125,9 +128,13 @@ class FirestoreEmulatorDocumentStoreIT extends DocumentStoreConformanceTest {
 
         threads.track(() -> async.put(key, Document.builder().put("n", 1).build())).get(30, TimeUnit.SECONDS);
         threads.track(() -> async.get(key)).get(30, TimeUnit.SECONDS);
+        Item updated = threads.track(() -> async.update(key, DocumentUpdate.builder().increment("n", 1).build()))
+                .get(30, TimeUnit.SECONDS);
+        threads.track(() -> async.put(key, Document.builder().put("n", 3).build(), WriteOptions.ifVersion(updated.version())))
+                .get(30, TimeUnit.SECONDS);
         threads.track(() -> async.query(Query.partition(key.partition()))).get(30, TimeUnit.SECONDS);
         threads.track(() -> async.delete(key)).get(30, TimeUnit.SECONDS);
 
-        threads.assertNonBlocking(4, Thread.currentThread());
+        threads.assertNonBlocking(6, Thread.currentThread());
     }
 }

@@ -188,18 +188,31 @@ What the runs found:
 ## Keys across clouds
 
 Data can be sealed for keys on several clouds at once, and any one of them opens it (see
-[Keys](../api/keys.md#several-keys-rotation-and-moving-data)). `cloud-testing/scripts/cross-cloud-keys.sh` tests that
-with the long-lived `tck-data` keys on AWS KMS, Azure Key Vault and Google Cloud KMS, from one Spring Boot
-application on Boot 3.5 and 4:
+[Keys](../api/keys.md#several-keys-rotation-and-moving-data)). One Spring Boot application with a provider, a key
+store and a `data` key per cloud checks, on Boot 3.5 and 4:
 
-- data sealed for all three keys opens on each cloud with the other two entries removed, and on no other cloud;
+- data sealed for every cloud's key opens on each cloud with the other entries removed, and on no other cloud;
 - adding a key on another cloud, moving an entry from one cloud to another and removing entries leave the encrypted
   body unchanged;
-- a stream and the reactive view seal for all three keys as well.
+- a stream and the reactive view seal for every key as well.
 
-The script needs each cloud's test identity, set up as for that cloud's tier 1 run, and the keys stacks' Terraform
-state on the machine that applied them. It creates nothing, so it has no teardown; a run makes a few dozen key
-operations. It hasn't run against the real clouds yet.
+`HalyxCrossCloudKeysIT` runs these on the emulators, AWS KMS on Floci, Azure Key Vault on Floci-az and Google Cloud
+KMS on Floci-gcp, with every push. `cloud-testing/scripts/cross-cloud-keys.sh` runs them on two or three real clouds,
+with each cloud's test identity, set up as for that cloud's tier 1 run:
+
+```bash
+cloud-testing/scripts/cross-cloud-keys.sh                              # AWS, Azure and Google Cloud, long-lived keys
+CLOUDS=aws,gcp TEMP_KEYS=1 cloud-testing/scripts/cross-cloud-keys.sh   # AWS and Google Cloud, keys made for the run
+```
+
+With the long-lived keys, the script reads the Azure vault and the Google Cloud key ring from the keys stacks'
+Terraform state on the machine that applied them, and creates nothing. With `TEMP_KEYS=1` it makes the keys on AWS
+and Google Cloud as a tier 1 run does ([AWS](aws.md#keys-for-one-run), [Google Cloud](gcp.md#keys-for-one-run)), and
+removes them at the end. Azure has no keys made per run yet.
+
+| Run | Clouds | Keys | Result |
+|---|---|---|---|
+| `r26121810112334`, 2026-12-18 | AWS and Google Cloud | made for the run | **5/5** on Boot 3.5 and **5/5** on Boot 4; nothing left |
 
 ## Not yet tested on a real cloud
 

@@ -134,35 +134,8 @@ if [[ "$TIER" == 2 ]]; then
 fi
 
 log() { printf '\n== %s\n' "$*"; }
-RUN_KEYS_DIR="$ROOT/cloud-testing/infra/gcp/run-keys"
-RUN_KEYS=""   # the state file of the keys made for this run (TEMP_KEYS=1)
-RUN_KEYS_VARS=(-var "project=$PROJECT" -var "region=$REGION" -var "run_id=$RUN")
-
-# infra/gcp/run-keys, applied as the test service account for this run only.
-make_run_keys() {
-  log "Creating Cloud KMS keys for this run (TEMP_KEYS=1)"
-  RUN_KEYS="$(mktemp -d -t "halyx-$RUN-keys")/terraform.tfstate"
-  terraform -chdir="$RUN_KEYS_DIR" init -input=false >/dev/null || return 1
-  terraform -chdir="$RUN_KEYS_DIR" apply -auto-approve -input=false -state="$RUN_KEYS" "${RUN_KEYS_VARS[@]}" \
-      >/dev/null 2>"$RUN_KEYS.err" || { sed 's/^/  /' "$RUN_KEYS.err"; return 1; }
-  KEY_RING="$(terraform -chdir="$RUN_KEYS_DIR" output -state="$RUN_KEYS" -raw global_key_ring)"
-  REGIONAL_KEY="$(terraform -chdir="$RUN_KEYS_DIR" output -state="$RUN_KEYS" -raw regional_server_side_key)"
-  REGIONAL_KEY_RING="${REGIONAL_KEY%/cryptoKeys/*}"
-  echo "  key rings $KEY_RING and $REGIONAL_KEY_RING"
-}
-
-# The key versions of the run's keys that are still billed: enabled, disabled or scheduled for destruction count
-# until they are destroyed, so only enabled and disabled ones are left behind by mistake.
-live_key_versions() {
-  local location key
-  for location in global "$REGION"; do
-    for key in $("${GCLOUD[@]}" kms keys list --keyring "halyx-tck-$RUN" --location "$location" \
-        --format='value(name)' 2>/dev/null); do
-      "${GCLOUD[@]}" kms keys versions list --key "$key" --filter='state=ENABLED OR state=DISABLED' \
-          --format='value(name)' || return 1
-    done
-  done
-}
+# shellcheck source=run-keys.sh
+source "$ROOT/cloud-testing/scripts/run-keys.sh"
 # shellcheck source=in-vpc-runner.sh
 source "$ROOT/cloud-testing/scripts/in-vpc-runner.sh"
 
@@ -236,18 +209,8 @@ prune_key_versions() {
 teardown() {
   local status=$?
   trap - EXIT INT TERM
-  [[ "$KEYS" == true && "$ROTATE" == true && -z "$RUN_KEYS" ]] && prune_key_versions
-  if [[ -n "$RUN_KEYS" && -f "$RUN_KEYS" ]]; then
-    log "Destroying the run's Cloud KMS key versions"
-    if terraform -chdir="$RUN_KEYS_DIR" destroy -auto-approve -input=false -state="$RUN_KEYS" \
-        "${RUN_KEYS_VARS[@]}" >/dev/null; then
-      echo "  every version scheduled for destruction (in a day); the empty key rings stay"
-      rm -rf "$(dirname "$RUN_KEYS")"
-    else
-      echo "  KEYS DESTROY FAILED: terraform -chdir=$RUN_KEYS_DIR destroy -state=$RUN_KEYS ${RUN_KEYS_VARS[*]}"
-      [[ $status == 0 ]] && status=1
-    fi
-  fi
+  [[ "$KEYS" == true && "$ROTATE" == true && -z "$GCP_RUN_KEYS" ]] && prune_key_versions
+  gcp_destroy_run_keys || { [[ $status == 0 ]] && status=1; }
   if [[ "$TIER" == 3 && -n "${WORK:-}" ]]; then
     [[ -S "$WORK/ssh" ]] && ssh -S "$WORK/ssh" -O exit bastion 2>/dev/null && echo "  tunnel closed"
   fi
@@ -295,7 +258,7 @@ teardown() {
     left+=$(check subnets "${GCLOUD[@]}" compute networks subnets list --filter="name=halyx-$RUN" --format='value(name)')
     left+=$(check networks "${GCLOUD[@]}" compute networks list --filter="name=halyx-$RUN" --format='value(name)')
   fi
-  [[ -n "$RUN_KEYS" ]] && left+=$(check "key versions" live_key_versions)
+  [[ -n "$GCP_RUN_KEYS" ]] && left+=$(check "key versions" gcp_live_key_versions)
   left+=$(check "Cloud SQL" "${GCLOUD[@]}" sql instances list --filter="name~^halyx-$RUN-" --format='value(name)')
   for location in global "$REGION"; do
     left+=$(check "parameters in $location" pm "$location" parameters list \
@@ -442,7 +405,9 @@ EVENTS_INBOX=$(terraform -chdir="$TF_DIR" output -raw events_inbox)
 FUNCTION=$(terraform -chdir="$TF_DIR" output -raw function)
 FUNCTION_URL=$(terraform -chdir="$TF_DIR" output -raw function_url)
 if [[ "$KEYS" == false && "${TEMP_KEYS:-}" == 1 ]]; then
-  make_run_keys || exit 1
+  gcp_make_run_keys || exit 1
+  KEY_RING="$GCP_KEY_RING"
+  REGIONAL_KEY_RING="$GCP_REGIONAL_KEY_RING"
   KEYS=true
   ROTATE=true   # every version of the run's keys is destroyed at its end, rotated ones included
 fi
