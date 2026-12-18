@@ -52,6 +52,11 @@
   in those formats; and `halyx-ai-review` checks key features a cloud lacks and encryption tied to one cloud (rules
   C12 and C13).
 
+- **Non-blocking document updates** ([#46](https://github.com/halyx-dev/halyx/issues/46)): in `async()` and the
+  reactive views, `update` on Cosmos DB and Firestore, and a versioned `put` on Firestore, no longer block a thread.
+  Cosmos DB patches through its async client, and Firestore checks and writes in an asynchronous transaction. Cloud
+  Storage and Service Bus receives still run on virtual threads: their Java SDKs have no asynchronous API that fits.
+
 - **Conformance kits:** a key store kit, and kits for blob, document and parameter encryption. The blob store,
   document store, document repository, parameter store, messaging and stream kits run again through each encrypted
   view, on the memory provider and on each cloud's emulator with its own key service.

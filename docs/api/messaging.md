@@ -116,9 +116,10 @@ billing.async().receive(10, Duration.ofSeconds(20))
                 .toArray(CompletableFuture[]::new)));
 ```
 
-Receives and settlements are non-blocking on SQS, Pub/Sub and Event Grid. Service Bus receives through its
-blocking client on a virtual thread: its asynchronous receiver is a continuous stream whose messages can only be
-settled by that receiver. `listen` keeps its polling threads, which are virtual threads, cheap while they wait.
+Receives and settlements are non-blocking on SQS, Pub/Sub and Event Grid. Service Bus receives and settles through
+its blocking client on a virtual thread. Its Java SDK's asynchronous receiver is a continuous stream whose messages
+only that receiver can settle, and a receive that times out would leave the messages that arrive after it locked,
+with no public way to release them without counting a delivery. `listen` keeps its polling threads, which are virtual threads, cheap while they wait.
 
 ## Ordering, deduplication and delays
 
