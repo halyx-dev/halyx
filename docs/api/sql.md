@@ -159,7 +159,8 @@ ConnectionPool orders = R2dbcDatabases.connectionFactory(halyx.provider("gcp"),
 Add `com.google.cloud.sql:cloud-sql-connector-r2dbc-postgres` or `cloud-sql-connector-r2dbc-mysql`, whose
 versions `halyx-bom` manages, next to the driver. The PostgreSQL connector needs `r2dbc-postgresql` 1.1 or later;
 Spring Boot 3.5 manages 1.0, so set the `r2dbc-postgresql.version` property to `1.1.2.RELEASE` there (Boot 4
-manages 1.1). With impersonated credentials, the connector logs in as the target service account, as the JDBC
+manages 1.1). r2dbc-postgresql 1.1.2 brings `com.ongres.scram` 3.2: hold `scram-client` and `scram-common` at 3.3,
+which fixes GHSA-p9jg-fcr6-3mhf. With impersonated credentials, the connector logs in as the target service account, as the JDBC
 connector does. There is no R2DBC connector for SQL Server.
 
 **Reactor Netty versions.** The R2DBC drivers depend on `reactor-netty-core`, and the Azure SDK on
