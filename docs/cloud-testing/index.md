@@ -26,26 +26,30 @@ and Azure services.
 
 | Cloud | Tier | Services | Latest result |
 |---|---|---|---|
-| [AWS](aws.md) | 1 | S3, DynamoDB, SSM Parameter Store, Secrets Manager, SNS, SQS, EventBridge; Spring Data repositories, Spring Boot and halyx-reactor | **238/240** passed, 2 skipped (expected); Spring **20/22**, 2 skipped (expected) |
+| [AWS](aws.md) | 1 | S3, DynamoDB, SSM Parameter Store, Secrets Manager, SNS, SQS, EventBridge; Spring Data repositories, Spring Boot and halyx-reactor | **576/597** passed, 21 skipped (expected); Spring **30/32**, 2 skipped (expected) |
 | [AWS](aws.md) | 2 | RDS for PostgreSQL and MySQL with IAM auth; R2DBC and Spring Data R2DBC | **16/16**; Spring **2/2** |
 | [AWS](aws.md) | 3 | ElastiCache for Valkey with IAM auth; Spring Boot cache beans and `@Cacheable` | **56/56**; Spring **2/2** |
 | [AWS](aws.md) | 5 | Cloud logins: an assumed IAM role with an external ID; Spring Boot `credentials` | **3/3**; Spring **2/2** |
-| [GCP](gcp.md) | 1 | Cloud Storage, Firestore, Pub/Sub, Secret Manager, Parameter Manager, Eventarc Advanced; Spring Data repositories, Spring Boot and halyx-reactor | **240/246** passed, 6 skipped (expected); Spring **20/22**, 2 skipped (expected) |
-| [GCP](gcp.md) | 2 | Cloud SQL for PostgreSQL and MySQL with IAM auth, direct and through the Cloud SQL connector; R2DBC and Spring Data R2DBC | **22/22**; Spring **2/2** |
+| [GCP](gcp.md) | 1 | Cloud Storage, Firestore, Pub/Sub, Secret Manager, Parameter Manager, Eventarc Advanced; Spring Data repositories, Spring Boot and halyx-reactor | **536/557** passed, 21 skipped (expected); Spring **30/32**, 2 skipped (expected) |
+| [GCP](gcp.md) | 2 | Cloud SQL for PostgreSQL and MySQL with IAM auth, direct and through the Cloud SQL connector; R2DBC and Spring Data R2DBC | **24/24**; Spring **4/4** |
 | [GCP](gcp.md) | 3 | Memorystore for Valkey with IAM auth and TLS (private CA); Spring Boot cache beans and `@Cacheable` | **57/57**; Spring **2/2** |
-| [GCP](gcp.md) | 4 | Managed Service for Apache Kafka with Google IAM, plus Spring Boot 3 and 4 | **29/29**; Spring **2/2** |
+| [GCP](gcp.md) | 4 | Managed Service for Apache Kafka with Google IAM, plus Spring Boot 3 and 4 | **30/30**; Spring **2/2** |
 | [GCP](gcp.md) | 5 | Cloud logins: an impersonated service account; Spring Boot `credentials` | **3/3**; Spring **2/2** |
-| [Azure](azure.md) | 1 | Blob Storage, Cosmos DB, Service Bus, Key Vault, App Configuration, Event Grid namespaces (Entra ID only); Spring Data repositories, Spring Boot and halyx-reactor | **220/223** passed, 3 skipped (expected); Spring **22/22** |
-| [Azure](azure.md) | 2 | Azure Database for PostgreSQL and Azure SQL with Entra ID login; R2DBC and Spring Data R2DBC | **13/13**; Spring **2/2** |
-| [Azure](azure.md) | 3 | Azure Managed Redis with Entra ID (access keys off); Spring Boot cache beans and `@Cacheable` | **55/55**; Spring **2/2** |
-| [Azure](azure.md) | 4 | Event Hubs through its Kafka endpoint, with Entra ID (shared access keys off), plus Spring Boot 3 and 4 | **27/29** passed, 2 skipped (expected); Spring **2/2** |
-| [Azure](azure.md) | 5 | Cloud logins: a service principal with a secret and with a federated Google ID token; Spring Boot `credentials` | **4/4**; Spring **4/4** |
+| [Azure](azure.md) (1.1.0) | 1 | Blob Storage, Cosmos DB, Service Bus, Key Vault, App Configuration, Event Grid namespaces (Entra ID only); Spring Data repositories, Spring Boot and halyx-reactor | **220/223** passed, 3 skipped (expected); Spring **22/22** |
+| [Azure](azure.md) (1.1.0) | 2 | Azure Database for PostgreSQL and Azure SQL with Entra ID login; R2DBC and Spring Data R2DBC | **13/13**; Spring **2/2** |
+| [Azure](azure.md) (1.1.0) | 3 | Azure Managed Redis with Entra ID (access keys off); Spring Boot cache beans and `@Cacheable` | **55/55**; Spring **2/2** |
+| [Azure](azure.md) (1.1.0) | 4 | Event Hubs through its Kafka endpoint, with Entra ID (shared access keys off), plus Spring Boot 3 and 4 | **27/29** passed, 2 skipped (expected); Spring **2/2** |
+| [Azure](azure.md) (1.1.0) | 5 | Cloud logins: a service principal with a secret and with a federated Google ID token; Spring Boot `credentials` | **4/4**; Spring **4/4** |
 
-These are the full regression before 1.1.0, run on 2026-11-01 at `40d4101`. Tier 1 now includes function
-invocation (Lambda, Cloud Run functions and Azure Functions), and on Azure the key rotation tests: a function key,
-a Cosmos DB key and an Event Grid key changed in Key Vault while the clients stay open.
+AWS and Google Cloud are the full regression before 1.2.0, run on 2026-12-18 at `add989c`, the code of 1.2.0.
+Tier 1 now includes key management, with KMS keys made for the run (`TEMP_KEYS=1`): the key store kit, the blob,
+document and parameter kits again through encrypted views, and server-side KMS for blobs and parameters. GCP tier 2
+adds R2DBC and Spring Data R2DBC through the Cloud SQL connector. Azure's results are from the regression before
+1.1.0, on 2026-11-01 at `40d4101`: its test subscription was disabled for the 1.2.0 run, so Azure's 1.2.0 changes
+(key management on Key Vault, non-blocking Cosmos DB updates) were tested on the emulators.
 
-The skipped tests are features a service doesn't offer, such as per-message delays on SNS or Pub/Sub,
+The skipped tests are features a service doesn't offer, or, in the key runs, blob tests that don't apply through
+an encrypted view (presigned URLs) and key features a KMS lacks, such as per-message delays on SNS or Pub/Sub,
 and the driver declares them as missing [capabilities](../api/capabilities-and-unwrap.md). Azure tier 4's two
 skips are the claim-check tests instead: that run has no blob store for the claim check. The Spring skips on AWS
 and Google Cloud are the Key Vault rotation test, which runs on Azure only.
@@ -213,6 +217,7 @@ removes them at the end. Azure has no keys made per run yet.
 | Run | Clouds | Keys | Result |
 |---|---|---|---|
 | `r26121810112334`, 2026-12-18 | AWS and Google Cloud | made for the run | **5/5** on Boot 3.5 and **5/5** on Boot 4; nothing left |
+| `r261218201962ad`, 2026-12-18 | AWS and Google Cloud | made for the run | **5/5** on Boot 3.5 and **5/5** on Boot 4; nothing left. The regression before 1.2.0 |
 
 ## Not yet tested on a real cloud
 
