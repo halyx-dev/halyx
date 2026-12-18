@@ -170,6 +170,8 @@
         <zstd-jni.version>1.5.7-24</zstd-jni.version>
         <lz4-java.version>1.12.0</lz4-java.version>
         <proton-j.version>0.35.0</proton-j.version>
+        <!-- SCRAM, which r2dbc-postgresql 1.1 brings for the Cloud SQL R2DBC connector's tests: 3.3 has the fix -->
+        <scram.version>3.3</scram.version>
         <guava.version>33.7.2-jre</guava.version>
         <opentelemetry.version>1.67.0</opentelemetry.version>
         <!-- Cosmos DB's Micrometer; only halyx-azure declares it, so halyx-micrometer keeps Boot 3.5's line -->
@@ -434,6 +436,16 @@
                 <groupId>org.xerial.snappy</groupId>
                 <artifactId>snappy-java</artifactId>
                 <version>${snappy-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ongres.scram</groupId>
+                <artifactId>scram-client</artifactId>
+                <version>${scram.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ongres.scram</groupId>
+                <artifactId>scram-common</artifactId>
+                <version>${scram.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.github.luben</groupId>
