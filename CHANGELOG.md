@@ -14,9 +14,9 @@
     `decryptingStream`, and `encryptBody` and `decryptBody` in halyx-reactor, seal and open large data one segment at a
     time.
   - `SealedData` in **HLXS v1**, a published format ([`keys-format.md`](docs/api/keys-format.md)) with JSON test
-    vectors and a Python decoder that CI runs against them. The spec and vectors are under OWFa 1.0; the code stays
-    Apache-2.0. Sealed data can carry the data key wrapped by up to 16 keys on any providers, with a key commitment, so
-    data sealed for keys on two clouds opens on either. `rewrap`, `addTo` and `withoutKey` change only the header.
+    vectors and a Python decoder that CI runs against them. Sealed data can carry the data key wrapped by up to 16
+    keys on any providers, with a key commitment, so data sealed for keys on two clouds opens on either. `rewrap`,
+    `addTo` and `withoutKey` change only the header.
   - Signing (RSA-PSS, RSA PKCS #1 v1.5, ECDSA P-256 and P-384) with local verification against cached public keys,
     and HMAC-SHA256 MACs on AWS, Google Cloud and Vault (`KeyCapability.MAC`). `publicKeys()` for JWK sets.
   - `DataKey` for your own formats, and for sealing several messages with one key service call.
