@@ -24,14 +24,8 @@ independently of Halyx.
 
 - **Version:** HLXS version 1. **Status:** draft, until it's published with Halyx 1.2.0. After that, version 1 is
   stable: see [Stability](#stability).
-- **Licence:** this specification and its test vectors are offered under the
-  [Open Web Foundation Final Specification Agreement 1.0 (OWFa 1.0)](https://www.openwebfoundation.org/the-agreements/the-owf-1-0-agreements-granted-claims/owfa-1-0),
-  which grants a copyright licence to the specification and a royalty-free patent commitment for implementations. Its
-  author, Kamran Zafar, will sign the OWFa 1.0 for HLXS version 1 when the specification is published with Halyx
-  1.2.0.
-- **Contributions** to this specification or its test vectors are made under the
-  [OWF Contributor License Agreement 1.0 - Copyright and Patent](https://www.openwebfoundation.org/the-agreements/the-owf-1-0-agreements-granted-claims/owf-contributor-license-agreement-1-0-copyright-and-patent).
-  Code that implements it, Halyx and the Python decoder included, is licensed under Apache-2.0.
+- **Licence:** this specification, its test vectors and the code that implements it, Halyx and the Python decoder
+  included, are licensed under Apache-2.0, like the rest of Halyx.
 
 ## Conventions
 

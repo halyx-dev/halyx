@@ -1,6 +1,6 @@
 {
   "description": "HLXS v1 test vectors. Each vector gives the data key directly, so a reader can check the format without a key service. Wrapped keys are placeholder bytes. 'expect' is ok (opens to 'plaintext'), invalid (not readable HLXS v1: InvalidArgumentException in Halyx) or integrity (fails authentication: DataIntegrityException in Halyx). Vectors with 'inputs' must also be reproduced exactly by a writer given those inputs.",
-  "license": "Part of the HLXS v1 specification (docs/api/keys-format.md), offered under the Open Web Foundation Final Specification Agreement 1.0 (OWFa 1.0)",
+  "license": "Part of the HLXS v1 specification (docs/api/keys-format.md), licensed under Apache-2.0 like the rest of Halyx",
   "format": "HLXS",
   "formatVersion": 1,
   "vectors": [
