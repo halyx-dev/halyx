@@ -431,6 +431,9 @@ halyx:
       pool: { max-size: 20 }
 ```
 
+On Google Cloud, `properties.gcp.sql.instance` instead of `host` connects through the Cloud SQL R2DBC connector, as
+it does for `halyx.databases`; see [SQL](api/sql.md#reactive-r2dbc) for its dependencies.
+
 Boot's own R2DBC auto-configuration backs off, and Spring Data R2DBC repositories, `R2dbcEntityTemplate` and
 `DatabaseClient` use the Halyx pool, on Boot 3.5 and 4. With several, mark one `primary: true`. Each new
 connection logs in as with JDBC: a password looked up every time, or the cloud's IAM token, fetched off the

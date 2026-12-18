@@ -90,7 +90,7 @@ The first release on Maven Central, on 23 October 2026.
 
 | Item | Area | Today |
 |---|---|---|
-| R2DBC through the Cloud SQL connector ([#43](https://github.com/halyx-dev/halyx/issues/43)) | R2DBC | R2DBC connects to Cloud SQL directly, with IAM login; JDBC also works through the connector |
+| R2DBC through the Cloud SQL connector ([#43](https://github.com/halyx-dev/halyx/issues/43)) | R2DBC | With `gcp.sql.instance`, R2DBC connects through Google's R2DBC connectors, with password or IAM login, as JDBC does |
 | Non-blocking I/O for the last blocking calls ([#46](https://github.com/halyx-dev/halyx/issues/46)) | Asynchronous I/O | `update` on Cosmos DB and Firestore and a versioned `put` on Firestore are non-blocking. Cloud Storage and Service Bus receives stay on virtual threads, holding no platform thread while they wait, until their Java SDKs have an asynchronous API that fits |
 
 ### Release 1.3.0 (planned)

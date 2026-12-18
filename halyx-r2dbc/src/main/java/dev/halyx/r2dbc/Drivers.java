@@ -26,7 +26,10 @@ import io.r2dbc.mssql.MssqlConnectionFactory;
 import io.r2dbc.postgresql.PostgresqlConnectionConfiguration;
 import io.r2dbc.postgresql.PostgresqlConnectionFactory;
 import io.r2dbc.postgresql.client.SSLMode;
+import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.ConnectionFactoryOptions;
+import io.r2dbc.spi.Option;
 
 import java.util.function.Function;
 
@@ -40,6 +43,9 @@ final class Drivers {
     }
 
     static Function<SqlLogin, ConnectionFactory> forEndpoint(SqlEndpoint endpoint) {
+        if (!endpoint.r2dbcOptions().isEmpty()) {
+            return login -> provided(endpoint, login);
+        }
         return switch (endpoint.engine()) {
             case POSTGRESQL -> {
                 require("io.r2dbc.postgresql.PostgresqlConnectionFactory", "org.postgresql:r2dbc-postgresql");
@@ -54,6 +60,26 @@ final class Drivers {
                 yield login -> sqlServer(endpoint, login);
             }
         };
+    }
+
+    /**
+     * The provider's own R2DBC driver, found by its options as R2DBC discovers drivers, with the host, database and
+     * login; the driver chooses the port and TLS.
+     */
+    private static ConnectionFactory provided(SqlEndpoint endpoint, SqlLogin login) {
+        if (!login.connectionProperties().isEmpty()) {
+            throw new IllegalStateException("A provider's own R2DBC driver logs in with a user and password, not "
+                    + "connection properties");
+        }
+        ConnectionFactoryOptions.Builder options = ConnectionFactoryOptions.builder()
+                .option(ConnectionFactoryOptions.HOST, endpoint.host())
+                .option(ConnectionFactoryOptions.DATABASE, endpoint.database())
+                .option(ConnectionFactoryOptions.USER, login.username());
+        if (login.password() != null) {
+            options.option(ConnectionFactoryOptions.PASSWORD, login.password());
+        }
+        endpoint.r2dbcOptions().forEach((name, value) -> options.option(Option.valueOf(name), value));
+        return ConnectionFactories.get(options.build());
     }
 
     private static ConnectionFactory postgresql(SqlEndpoint endpoint, SqlLogin login) {

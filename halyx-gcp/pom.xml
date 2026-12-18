@@ -125,9 +125,11 @@
             <artifactId>halyx-r2dbc</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 1.1 or later: the Cloud SQL R2DBC connector uses its TLS tunnelling -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>r2dbc-postgresql</artifactId>
+            <version>${r2dbc-postgresql4.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -187,6 +189,16 @@
         <dependency>
             <groupId>com.google.cloud.sql</groupId>
             <artifactId>mysql-socket-factory-connector-j-8</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.google.cloud.sql</groupId>
+            <artifactId>cloud-sql-connector-r2dbc-postgres</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.google.cloud.sql</groupId>
+            <artifactId>cloud-sql-connector-r2dbc-mysql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

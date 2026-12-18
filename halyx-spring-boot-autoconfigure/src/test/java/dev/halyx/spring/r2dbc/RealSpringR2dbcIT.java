@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Runs only with {@code -Dhalyx.real.spring.r2dbc=true}, from the real-cloud scripts' tier 2, which pass the
  * provider type ({@code halyx.real.spring.provider}), its properties ({@code halyx.real.spring.provider-properties},
  * as {@code key=value,...}), the host and the IAM user ({@code halyx.real.spring.r2dbc.host} and {@code .user}, the
- * user omitted where the provider derives it).
+ * user omitted where the provider derives it). On Google Cloud, {@code halyx.real.spring.r2dbc.instance} connects
+ * through the Cloud SQL R2DBC connector to that instance instead of to the host.
  *
  * <p>The IAM users can't create tables, so the repository works on a temporary table over a one-connection pool.
  */
@@ -48,7 +49,6 @@ class RealSpringR2dbcIT {
         List<String> properties = new ArrayList<>(List.of(
                 "halyx.providers.cloud.type=" + System.getProperty("halyx.real.spring.provider"),
                 "halyx.r2dbc-databases.orders.engine=postgresql",
-                "halyx.r2dbc-databases.orders.host=" + System.getProperty("halyx.real.spring.r2dbc.host"),
                 "halyx.r2dbc-databases.orders.database=app",
                 "halyx.r2dbc-databases.orders.auth.type=iam",
                 "halyx.r2dbc-databases.orders.pool.max-size=1",
@@ -56,6 +56,10 @@ class RealSpringR2dbcIT {
         if (!user.isBlank()) {
             properties.add("halyx.r2dbc-databases.orders.auth.username=" + user);
         }
+        String instance = System.getProperty("halyx.real.spring.r2dbc.instance", "");
+        properties.add(instance.isBlank()
+                ? "halyx.r2dbc-databases.orders.host=" + System.getProperty("halyx.real.spring.r2dbc.host")
+                : "halyx.r2dbc-databases.orders.properties.gcp.sql.instance=" + instance);
         for (String pair : System.getProperty("halyx.real.spring.provider-properties", "").split(",")) {
             if (!pair.isBlank()) {
                 properties.add("halyx.providers.cloud.properties." + pair.trim());
