@@ -266,10 +266,11 @@ orders.async().put(key, document, WriteOptions.ifNotExists())
 ```
 
 They're non-blocking on DynamoDB (`DynamoDbAsyncClient` over Netty, created on the first asynchronous call), Cosmos
-DB (the SDK's async client) and Firestore (its own futures), except where a call needs a read-then-write: `update`
-on Cosmos DB and Firestore, and a versioned `put` on Firestore, which runs in a transaction. Those, and every call on
-the memory provider, run the blocking call on a virtual thread, or on the executor given to `async(executor)`.
-Batches and transactions are on `blocking()`. The reactive views use it.
+DB (the SDK's async client) and Firestore (its own futures), `update` and versioned `put` included: on Cosmos DB an
+`update` that removes a field that isn't there reads the item and patches again, both asynchronously, and on
+Firestore a versioned `put` checks and writes in an asynchronous transaction. Every call on the memory provider runs
+the blocking call on a virtual thread, or on the executor given to `async(executor)`. Batches and transactions are
+on `blocking()`. The reactive views use it.
 
 ## Provider details
 

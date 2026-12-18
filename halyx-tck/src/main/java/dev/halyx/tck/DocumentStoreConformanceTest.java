@@ -607,6 +607,28 @@ public abstract class DocumentStoreConformanceTest {
     }
 
     @Test
+    void asyncVersionedWritesMatchTheBlockingOnes() throws Exception {
+        AsyncDocumentStore async = store(false).async();
+        Key key = key("async-versioned");
+        Item first = await(async.put(key, Document.builder().put("a", 0).put("drop", true).build()));
+
+        Item replaced = await(async.put(key, Document.builder().put("a", 1).put("drop", true).build(),
+                WriteOptions.ifVersion(first.version())));
+        assertThat(replaced.version()).isNotEqualTo(first.version());
+        assertThat(store(false).get(key).orElseThrow().version()).isEqualTo(replaced.version());
+        assertThatThrownBy(() -> await(async.put(key("async-never-written"), Document.empty(),
+                WriteOptions.ifVersion(first.version())))).isInstanceOf(PreconditionFailedException.class);
+
+        assertThatThrownBy(() -> await(async.update(key, DocumentUpdate.builder().set("a", 2).build(),
+                WriteOptions.ifVersion(first.version())))).isInstanceOf(PreconditionFailedException.class);
+        Item updated = await(async.update(key, DocumentUpdate.builder().set("a", 2).remove("drop").remove("absent").build(),
+                WriteOptions.ifVersion(replaced.version())));
+        assertThat(updated.document().getLong("a")).hasValue(2L);
+        assertThat(updated.document().has("drop")).isFalse();
+        assertThat(store(false).get(key).orElseThrow()).isEqualTo(updated);
+    }
+
+    @Test
     void asyncQueriesMatchTheBlockingOnes() throws Exception {
         DocumentStore store = store(true);
         String p = partition("async-orders");

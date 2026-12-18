@@ -16,6 +16,7 @@
 package dev.halyx.gcp.firestore;
 
 import com.google.api.core.ApiFuture;
+import com.google.api.core.ApiFutures;
 import com.google.api.gax.rpc.ApiException;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Blob;
@@ -29,6 +30,8 @@ import com.google.cloud.firestore.FirestoreException;
 import com.google.cloud.firestore.Precondition;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.WriteBatch;
+import com.google.cloud.firestore.WriteResult;
+import com.google.common.util.concurrent.MoreExecutors;
 import io.grpc.Status;
 import dev.halyx.error.AccessDeniedException;
 import dev.halyx.error.CloudException;
@@ -274,35 +277,46 @@ public final class FirestoreDocumentStoreDriver extends AbstractDocumentStoreDri
 
     @Override
     public Item update(Key key, DocumentUpdate update, Optional<Version> ifVersion, Instant expiresAt) {
-        List<Object> fieldsAndValues = new ArrayList<>();
-        update.set().forEach((field, value) -> {
-            fieldsAndValues.add(FieldPath.of(field));
-            fieldsAndValues.add(toFirestore(value));
-        });
-        update.remove().forEach(field -> {
-            fieldsAndValues.add(FieldPath.of(field));
-            fieldsAndValues.add(FieldValue.delete());
-        });
-        update.increment().forEach((field, amount) -> {
-            fieldsAndValues.add(FieldPath.of(field));
-            fieldsAndValues.add(amount instanceof Double d ? FieldValue.increment(d) : FieldValue.increment(amount.longValue()));
-        });
-        if (expiresAt != null) {
-            fieldsAndValues.add(FieldPath.of(EXPIRES));
-            fieldsAndValues.add(Timestamp.of(java.util.Date.from(expiresAt)));
-        }
-        FieldPath first = (FieldPath) fieldsAndValues.get(0);
-        Object firstValue = fieldsAndValues.get(1);
-        Object[] rest = fieldsAndValues.subList(2, fieldsAndValues.size()).toArray();
         try {
-            // An update without a precondition already requires the document to exist.
-            await(ifVersion.isPresent()
-                    ? ref(key).update(Precondition.updatedAt(timestamp(ifVersion.get())), first, firstValue, rest)
-                    : ref(key).update(first, firstValue, rest));
+            await(write(key, update, ifVersion, expiresAt));
         } catch (RuntimeException e) {
             throw preconditionOrNotFound(key, e);
         }
         return get(key).orElseThrow(() -> new NotFoundException("Item " + key + " vanished"));
+    }
+
+    /** The update itself and the read of the result, as the blocking update makes them, without blocking. */
+    @Override
+    public CompletableFuture<Item> updateAsync(Key key, DocumentUpdate update, Optional<Version> ifVersion, Instant expiresAt,
+                                               Executor blocking) {
+        return GcpFutures.of(write(key, update, ifVersion, expiresAt))
+                .exceptionallyCompose(error -> {
+                    Throwable cause = AsyncInvocation.unwrap(error);
+                    Status.Code code = codeOf(cause);
+                    if (code == Status.Code.NOT_FOUND) {
+                        return CompletableFuture.failedFuture(new NotFoundException("No item " + key, cause, GcpProvider.ID, code.name()));
+                    }
+                    if (code != Status.Code.FAILED_PRECONDITION) {
+                        return CompletableFuture.failedFuture(error);
+                    }
+                    return getAsync(key, blocking).thenCompose(current -> CompletableFuture.failedFuture(current.isEmpty()
+                            ? new NotFoundException("No item " + key, cause, GcpProvider.ID, code.name())
+                            : new PreconditionFailedException("Item " + key + " changed", cause, GcpProvider.ID, code.name())));
+                })
+                .thenCompose(result -> getAsync(key, blocking))
+                .thenCompose(item -> item.isPresent() ? CompletableFuture.completedFuture(item.get())
+                        : CompletableFuture.failedFuture(new NotFoundException("Item " + key + " vanished")));
+    }
+
+    /** Firestore's update for {@code update}; one without a precondition already requires the document to exist. */
+    private ApiFuture<WriteResult> write(Key key, DocumentUpdate update, Optional<Version> ifVersion, Instant expiresAt) {
+        List<Object> fieldsAndValues = changes(update, expiresAt);
+        FieldPath first = (FieldPath) fieldsAndValues.get(0);
+        Object firstValue = fieldsAndValues.get(1);
+        Object[] rest = fieldsAndValues.subList(2, fieldsAndValues.size()).toArray();
+        return ifVersion.isPresent()
+                ? ref(key).update(Precondition.updatedAt(timestamp(ifVersion.get())), first, firstValue, rest)
+                : ref(key).update(first, firstValue, rest);
     }
 
     private RuntimeException preconditionOrNotFound(Key key, RuntimeException e) {
@@ -318,7 +332,7 @@ public final class FirestoreDocumentStoreDriver extends AbstractDocumentStoreDri
         return e;
     }
 
-    /** Plain and create-only writes without blocking; a versioned write runs its transaction on the blocking executor. */
+    /** Every write without blocking; a versioned one checks and writes in an asynchronous transaction. */
     @Override
     public CompletableFuture<Version> putAsync(Key key, Document document, WriteCondition condition, Instant expiresAt,
                                                Executor blocking) {
@@ -333,7 +347,21 @@ public final class FirestoreDocumentStoreDriver extends AbstractDocumentStoreDri
                                     ? new PreconditionFailedException("Item exists: " + key, AsyncInvocation.unwrap(error),
                                             GcpProvider.ID, "ALREADY_EXISTS")
                                     : error));
-            case WriteCondition.IfVersion v -> super.putAsync(key, document, condition, expiresAt, blocking);
+            case WriteCondition.IfVersion v -> {
+                // As the blocking put: check and write in one transaction, then read the version it wrote.
+                Timestamp expected = timestamp(v.version());
+                Map<String, Object> data = data(key, document, expiresAt);
+                yield GcpFutures.of(firestore.runAsyncTransaction(tx -> ApiFutures.transform(tx.get(ref), current -> {
+                            if (!current.exists() || !current.getUpdateTime().equals(expected)) {
+                                throw new PreconditionFailedException("Item " + key + " is not at version " + v.version());
+                            }
+                            tx.set(ref, data);
+                            return (Void) null;
+                        }, MoreExecutors.directExecutor())))
+                        .thenCompose(done -> getAsync(key, blocking))
+                        .thenCompose(item -> item.isPresent() ? CompletableFuture.completedFuture(item.get().version())
+                                : CompletableFuture.failedFuture(new NotFoundException("Item " + key + " vanished")));
+            }
         };
     }
 

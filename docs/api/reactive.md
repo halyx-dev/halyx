@@ -31,13 +31,14 @@ It needs Reactor 3.7 or later (Spring Boot 3.5 and 4 manage 3.7 and 3.8). Most c
 scheduler's threads: virtual threads make that cheap, but it isn't non-blocking I/O. Where a driver has a
 non-blocking path, the reactive view uses it through the service's asynchronous view, and no thread waits: today
 blob `put` of content in memory, `getBytes`, `head`, `exists`, `delete` and `list` on S3 and Azure Blob Storage
-([asynchronous calls](storage.md#asynchronous-calls)); document `get`, `put`, `delete` and queries on DynamoDB,
-Cosmos DB and Firestore ([asynchronous calls](nosql.md#asynchronous-calls)); message publishes on SNS, SQS,
+([asynchronous calls](storage.md#asynchronous-calls)); document `get`, `put`, `update`, `delete` and queries on
+DynamoDB, Cosmos DB and Firestore ([asynchronous calls](nosql.md#asynchronous-calls)); message publishes on SNS, SQS,
 Service Bus and Pub/Sub; message receives and their acks, nacks and lease extensions on SQS, Pub/Sub and Event
 Grid; event publishes on EventBridge, Event Grid and Eventarc; function invocations on Lambda and Azure
 Functions; cache `get`, `getAll`, `put`, `delete`, `exists` and
 `getOrLoad` on Redis and Valkey; parameter and secret `get`, `require`, `getAll`, `put`, `delete` and `ping` on
-every parameter store; key wraps, unwraps, signatures, MACs and metadata reads on AWS KMS, Azure Key Vault, Google Cloud KMS and Vault Transit; and stream sends on Kafka. Other calls, and Cloud Storage, whose library has no asynchronous API, take the blocking path on the scheduler, with the same results.
+every parameter store; key wraps, unwraps, signatures, MACs and metadata reads on AWS KMS, Azure Key Vault, Google Cloud KMS and Vault Transit; and stream sends on Kafka. Other calls, Cloud Storage, whose library has no asynchronous API, and Service Bus receives
+([messaging](messaging.md)), take the blocking path on the scheduler, with the same results.
 
 ## Getting the reactive services
 
