@@ -83,8 +83,12 @@ class RealSpringR2dbcIT {
             if (!expected.isBlank()) {
                 assertThat(user).isEqualTo(expected);
             }
-            assertThat(client.sql("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
-                    .map(row -> row.get(0, Boolean.class)).one().block(WAIT)).as("TLS").isTrue();
+            if (System.getProperty("halyx.real.spring.r2dbc.instance", "").isBlank()) {
+                // Through the Cloud SQL connector, TLS is the connector's tunnel to the instance's server-side proxy,
+                // which reaches PostgreSQL locally, so pg_stat_ssl shows no TLS there; the connector has no other path.
+                assertThat(client.sql("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+                        .map(row -> row.get(0, Boolean.class)).one().block(WAIT)).as("TLS").isTrue();
+            }
 
             client.sql("CREATE TEMPORARY TABLE invoice (id BIGSERIAL PRIMARY KEY, customer TEXT, total NUMERIC)")
                     .then().block(WAIT);
